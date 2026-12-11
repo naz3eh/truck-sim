@@ -1,0 +1,36 @@
+const hints: Array<[string, string]> = [
+  ["ArrowUp", "throttle"],
+  ["ArrowDown, S or Space", "brake"],
+  ["ArrowLeft and ArrowRight", "steer"],
+  ["H", "horn, hold"],
+  ["F", "high beam, tap or hold"],
+  ["L", "headlights"],
+  ["R", "rain"],
+  ["W", "wipers"],
+  ["N", "dusk or night"],
+  ["C", "driver or chase camera"],
+  ["A", "lane assist"],
+  ["T", "automatic or manual gearbox"],
+  ["X and Z", "manual shift up and down"],
+  ["[ and ]", "previous and next song"],
+  ["M", "mute radio"],
+  ["- and =", "radio volume"],
+  ["Shift+M", "mute everything"],
+  ["P or Esc", "pause"],
+  ["Q", "mirrors quality"],
+  ["?", "show or hide these keys"],
+  ["Mouse drag", "look around the cab"],
+]
+
+export function KeyHints() {
+  return (
+    <div className="key-hints" data-testid="key-hints">
+      {hints.map(([key, action]) => (
+        <div key={key} className="key-hint-row">
+          <kbd>{key}</kbd>
+          <span>{action}</span>
+        </div>
+      ))}
+    </div>
+  )
+}

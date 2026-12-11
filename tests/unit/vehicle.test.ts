@@ -122,8 +122,9 @@ describe("vehicle", () => {
   it("slows on a three percent uphill grade and gains speed downhill", () => {
     const makeWorld = (grade: number) => {
       const gradedRoad = {
-        ...flatRoad,
+        curvatureAt: () => 0,
         gradeAt: () => grade,
+        sample: flatRoad.sample,
       } as RoadPath
       const world = new World(gradedRoad, false)
       world.vehicle.v = 15

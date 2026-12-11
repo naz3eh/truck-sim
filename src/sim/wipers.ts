@@ -43,6 +43,7 @@ export class Wipers {
   }
 
   step(dt: number, on: boolean): WiperSnapshot {
+    if (dt === 0) return this.snapshot
     this.thump = false
     const previousAngle = this.angle
     this.on = on

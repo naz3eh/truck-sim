@@ -1,0 +1,238 @@
+import * as THREE from "three"
+import type { WorldSnapshot } from "@/sim/world"
+import { DeckDisplay, type DeckDisplayState } from "./deckDisplay"
+import { GaugeCluster } from "./gauges"
+
+function makeTrimTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas")
+  canvas.width = 512
+  canvas.height = 64
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    ctx.fillStyle = "#35251e"
+    ctx.fillRect(0, 0, 512, 64)
+    const colors = ["#d44c35", "#e6ad3d", "#2f8272", "#e8dfbd"]
+    for (let x = 0; x < 512; x += 32) {
+      ctx.fillStyle = colors[(x / 32) % colors.length]
+      ctx.beginPath()
+      ctx.moveTo(x, 32)
+      ctx.lineTo(x + 16, 8)
+      ctx.lineTo(x + 32, 32)
+      ctx.lineTo(x + 16, 56)
+      ctx.closePath()
+      ctx.fill()
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = THREE.RepeatWrapping
+  texture.repeat.x = 3
+  return texture
+}
+
+function box(width: number, height: number, depth: number, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material)
+  mesh.position.set(x, y, z)
+  return mesh
+}
+
+export class CabInterior {
+  readonly group = new THREE.Group()
+  readonly gauges = new GaugeCluster()
+  readonly deckDisplay = new DeckDisplay()
+  readonly buttons: THREE.Mesh[] = []
+  readonly mirrorLeft: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+  readonly mirrorRight: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+  private readonly wheelGroup = new THREE.Group()
+  private readonly garlandMesh: THREE.InstancedMesh
+  private readonly nimbuGroup = new THREE.Group()
+  private readonly reelLeft: THREE.Mesh
+  private readonly reelRight: THREE.Mesh
+  private readonly fringe: THREE.Mesh[] = []
+  private readonly wiperLeftPivot = new THREE.Group()
+  private readonly wiperRightPivot = new THREE.Group()
+  private readonly dummy = new THREE.Object3D()
+  private readonly dashGlow: THREE.Mesh
+
+  constructor() {
+    const dashMaterial = new THREE.MeshStandardMaterial({ color: 0x302c27, roughness: 0.86, metalness: 0.02 })
+    const lowerMaterial = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.86 })
+    const metalMaterial = new THREE.MeshStandardMaterial({ color: 0x4c4b47, roughness: 0.38, metalness: 0.55 })
+    const blackMaterial = new THREE.MeshStandardMaterial({ color: 0x08090b, roughness: 0.78 })
+    const amberMaterial = new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9d30, emissiveIntensity: 0.7 })
+
+    const dash = box(2.45, 0.46, 0.52, dashMaterial, 0, 1.36, -0.52)
+    const lower = box(2.35, 0.48, 0.42, lowerMaterial, 0, 0.9, -0.44)
+    const trim = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 0.12), new THREE.MeshStandardMaterial({ map: makeTrimTexture(), roughness: 0.8 }))
+    trim.position.set(0, 1.58, -0.255)
+    const topPad = box(2.5, 0.11, 0.62, lowerMaterial, 0, 1.63, -0.56)
+    this.group.add(dash, lower, trim, topPad)
+
+    const cluster = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.78, 0.39),
+      new THREE.MeshStandardMaterial({ map: this.gauges.texture, emissive: 0xffffff, emissiveMap: this.gauges.texture, emissiveIntensity: 0.78, roughness: 0.45 })
+    )
+    cluster.position.set(0.47, 1.61, -0.245)
+    this.group.add(cluster)
+
+    const deckFace = box(0.72, 0.24, 0.07, metalMaterial, -0.25, 1.32, -0.23)
+    const lcd = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.115),
+      new THREE.MeshStandardMaterial({ map: this.deckDisplay.texture, emissive: 0xffffff, emissiveMap: this.deckDisplay.texture, emissiveIntensity: 1.1, roughness: 0.4 })
+    )
+    lcd.position.set(-0.25, 1.365, -0.188)
+    this.group.add(deckFace, lcd)
+
+    const reelGeometry = new THREE.TorusGeometry(0.035, 0.008, 6, 18)
+    this.reelLeft = new THREE.Mesh(reelGeometry, blackMaterial)
+    this.reelRight = new THREE.Mesh(reelGeometry, blackMaterial)
+    this.reelLeft.position.set(-0.43, 1.26, -0.188)
+    this.reelRight.position.set(-0.32, 1.26, -0.188)
+    this.group.add(this.reelLeft, this.reelRight)
+
+    const buttonGeometry = new THREE.BoxGeometry(0.055, 0.032, 0.022)
+    const actions = ["previous", "play", "next", "mute", "volumeDown", "volumeUp"]
+    for (let i = 0; i < actions.length; i += 1) {
+      const button = new THREE.Mesh(buttonGeometry, blackMaterial.clone())
+      button.position.set(-0.48 + i * 0.092, 1.215, -0.18)
+      button.userData.radioAction = actions[i]
+      button.userData.accessibleName = actions[i]
+      this.buttons.push(button)
+      this.group.add(button)
+    }
+
+    this.dashGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 0.5),
+      new THREE.MeshBasicMaterial({ color: 0xff9d30, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false })
+    )
+    this.dashGlow.position.set(0, 1.5, -0.2)
+    this.group.add(this.dashGlow)
+
+    const wheelMaterial = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.62 })
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.028, 10, 40), wheelMaterial)
+    const spokeGeometry = new THREE.BoxGeometry(0.026, 0.22, 0.025)
+    for (const rotation of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
+      const spoke = new THREE.Mesh(spokeGeometry, wheelMaterial)
+      spoke.position.y = -0.1
+      const holder = new THREE.Group()
+      holder.rotation.z = rotation
+      holder.add(spoke)
+      this.wheelGroup.add(holder)
+    }
+    const hornPad = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 24), blackMaterial)
+    hornPad.rotation.x = Math.PI / 2
+    this.wheelGroup.add(wheel, hornPad)
+    this.wheelGroup.position.set(0.38, 1.42, -0.02)
+    this.wheelGroup.rotation.x = -0.18
+    this.group.add(this.wheelGroup)
+
+    const pillarMaterial = new THREE.MeshStandardMaterial({ color: 0x242932, roughness: 0.72 })
+    const leftPillar = box(0.045, 1.22, 0.06, pillarMaterial, -1.32, 2.0, -1.04)
+    const rightPillar = box(0.045, 1.22, 0.06, pillarMaterial, 1.32, 2.0, -1.04)
+    leftPillar.rotation.z = -0.12
+    rightPillar.rotation.z = 0.12
+    const roof = box(2.55, 0.07, 0.95, pillarMaterial, 0, 2.86, -0.6)
+    const visor = box(2.25, 0.035, 0.12, lowerMaterial, 0, 2.68, -1.22)
+    this.group.add(leftPillar, rightPillar, roof, visor)
+
+    const fringeColors = [0xd94d35, 0xeab43e, 0x2c8273, 0xe7dbc0]
+    for (let i = 0; i < 24; i += 1) {
+      const color = fringeColors[i % fringeColors.length]
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.08, 0.01), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.18, roughness: 0.86 }))
+      strip.position.set(-1.04 + i * 0.09, 2.52, -1.2)
+      this.fringe.push(strip)
+      this.group.add(strip)
+    }
+
+    const mirrorMaterial = new THREE.MeshBasicMaterial({ color: 0x080b10 })
+    this.mirrorLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.23), mirrorMaterial)
+    this.mirrorRight = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.23), mirrorMaterial.clone())
+    this.mirrorLeft.position.set(-1.28, 1.78, -0.28)
+    this.mirrorRight.position.set(1.28, 1.78, -0.28)
+    this.mirrorLeft.rotation.y = 0.28
+    this.mirrorRight.rotation.y = -0.28
+    const armMaterial = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.6, metalness: 0.35 })
+    const leftArm = box(0.035, 0.035, 0.62, armMaterial, -1.17, 1.76, -0.1)
+    const rightArm = box(0.035, 0.035, 0.62, armMaterial, 1.17, 1.76, -0.1)
+    leftArm.rotation.y = -0.38
+    rightArm.rotation.y = 0.38
+    this.group.add(this.mirrorLeft, this.mirrorRight, leftArm, rightArm)
+
+    const handleLeft = box(0.05, 0.34, 0.05, armMaterial, -1.18, 1.55, -0.46)
+    const handleRight = box(0.05, 0.34, 0.05, armMaterial, 1.18, 1.55, -0.46)
+    this.group.add(handleLeft, handleRight)
+
+    const beadGeometry = new THREE.SphereGeometry(0.022, 8, 6)
+    const beadMaterial = new THREE.MeshStandardMaterial({ color: 0xff9f1f, emissive: 0xb34b00, emissiveIntensity: 0.45, roughness: 0.7 })
+    this.garlandMesh = new THREE.InstancedMesh(beadGeometry, beadMaterial, 14)
+    this.group.add(this.garlandMesh)
+
+    const thread = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.28, 6), blackMaterial)
+    thread.position.y = -0.14
+    const lemon = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshStandardMaterial({ color: 0xd8c832, roughness: 0.72 }))
+    lemon.position.y = -0.3
+    this.nimbuGroup.add(thread, lemon)
+    for (let i = 0; i < 5; i += 1) {
+      const chilli = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.075, 8), new THREE.MeshStandardMaterial({ color: 0x1f8b37, roughness: 0.75 }))
+      chilli.position.set(Math.cos((i / 5) * Math.PI * 2) * 0.035, -0.25, Math.sin((i / 5) * Math.PI * 2) * 0.035)
+      chilli.rotation.z = 0.4
+      this.nimbuGroup.add(chilli)
+    }
+    this.nimbuGroup.position.set(-1.03, 2.02, -0.55)
+    this.group.add(this.nimbuGroup)
+
+    const wiperMaterial = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.5, metalness: 0.35 })
+    const makeWiper = (pivot: THREE.Group, x: number) => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.48, 0.012), wiperMaterial)
+      arm.position.y = 0.24
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.25, 0.016), wiperMaterial)
+      blade.position.y = 0.45
+      pivot.add(arm, blade)
+      pivot.position.set(x * 1.45, 1.42, -1.18)
+      this.group.add(pivot)
+    }
+    makeWiper(this.wiperLeftPivot, -0.45)
+    makeWiper(this.wiperRightPivot, 0.45)
+
+    const dashReflection = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 0.34),
+      new THREE.MeshBasicMaterial({ color: 0xffa349, transparent: true, opacity: 0.008, blending: THREE.AdditiveBlending, depthWrite: false })
+    )
+    dashReflection.position.set(0, 1.72, -1.1)
+    this.group.add(dashReflection)
+
+    const seat = box(1.7, 0.28, 0.75, new THREE.MeshStandardMaterial({ color: 0x27211f, roughness: 0.9 }), 0.1, 0.45, 0.55)
+    this.group.add(seat)
+    void amberMaterial
+  }
+
+  update(dt: number, snapshot: WorldSnapshot, deckState: DeckDisplayState, highBeam: boolean, headlightsOn: boolean, engineRunning: boolean, reducedMotion: boolean): void {
+    this.gauges.update(dt, snapshot.speedKmh, snapshot.rpm, snapshot.tripKm, snapshot.gearLabel, highBeam, headlightsOn, !engineRunning && snapshot.speedKmh < 0.5, snapshot.wiperThump)
+    this.deckDisplay.update(dt, deckState)
+    const jitter = reducedMotion ? 0 : Math.sin(snapshot.time * 81) * Math.min(0.01, snapshot.speedKmh / 100 * 0.008)
+    this.wheelGroup.rotation.z = -snapshot.steeringVisual * (Math.PI / 180) + jitter
+    if (deckState.playing) {
+      this.reelLeft.rotation.z += dt * 3.8
+      this.reelRight.rotation.z += dt * 3.2
+    }
+
+    for (let i = 0; i < snapshot.garland.beads.length; i += 1) {
+      const bead = snapshot.garland.beads[i]
+      this.dummy.position.set(bead.x, 2.5 + bead.y * 0.55, -1.02 + bead.z)
+      const scale = i % 2 === 0 ? 1.08 : 0.92
+      this.dummy.scale.setScalar(scale)
+      this.dummy.rotation.set(0, 0, 0)
+      this.dummy.updateMatrix()
+      this.garlandMesh.setMatrixAt(i, this.dummy.matrix)
+    }
+    this.garlandMesh.instanceMatrix.needsUpdate = true
+    this.nimbuGroup.rotation.x = snapshot.nimbu.thetaZ * (reducedMotion ? 0.5 : 1)
+    this.nimbuGroup.rotation.z = snapshot.nimbu.thetaX * (reducedMotion ? 0.5 : 1)
+    for (let i = 0; i < this.fringe.length; i += 1) {
+      this.fringe[i].rotation.x = Math.sin(snapshot.time * 4 + i * 0.7) * Math.min(0.18, Math.abs(snapshot.lateralAcceleration) * 0.02) * (reducedMotion ? 0.5 : 1)
+    }
+    this.wiperLeftPivot.rotation.z = -snapshot.wiperAngle - 1.05
+    this.wiperRightPivot.rotation.z = -snapshot.wiperAngle - 1.05
+    ;(this.dashGlow.material as THREE.MeshBasicMaterial).opacity = engineRunning ? 0.09 : 0.045
+  }
+}
