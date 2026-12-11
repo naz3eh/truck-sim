@@ -1,0 +1,98 @@
+import { hash2 } from "./random"
+import type { RoadPath } from "./road"
+import { DRIVETRAIN_EFFICIENCY, FINAL_DRIVE, GEAR_RATIOS, MASS_KG, WHEEL_RADIUS_M, type Drivetrain } from "./drivetrain"
+
+const G = 9.81
+const WHEELBASE = 5.2
+const LANE_WIDTH = 3.5
+const GUARD_RAIL_X = 7.75
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t
+}
+
+export interface VehicleStepResult {
+  scrape: boolean
+  acceleration: number
+  lateralAcceleration: number
+}
+
+export class Vehicle {
+  s = 0
+  x = -LANE_WIDTH
+  psi = 0
+  v = 0
+  sw = 0
+  delta = 0
+  yawRate = 0
+  acceleration = 0
+  lateralAcceleration = 0
+  bumpVertical = 0
+  bumpPitch = 0
+  pitch = 0
+  roll = 0
+  scraping = false
+
+  step(dt: number, input: { steerLeft: boolean; steerRight: boolean; laneAssist: boolean }, road: RoadPath, drivetrain: Drivetrain): VehicleStepResult {
+    const steerTarget = (input.steerLeft ? -1 : 0) + (input.steerRight ? 1 : 0)
+    const rate = steerTarget === 0 ? 2.4 : 1.6
+    this.sw += clamp(steerTarget - this.sw, -rate * dt, rate * dt)
+
+    const speedT = clamp(this.v / 27.8, 0, 1)
+    const steerRange = lerp(0.5, 0.05, speedT)
+    let delta = this.sw * steerRange
+    if (input.laneAssist && steerTarget === 0) {
+      const laneIndex = clamp(Math.round((this.x + 5.25) / LANE_WIDTH - 0.5), 0, 2)
+      const laneCentreX = -5.25 + (laneIndex + 0.5) * LANE_WIDTH
+      const correction = clamp(-(0.9 * this.psi + 0.06 * (this.x - laneCentreX)), -0.03, 0.03)
+      delta += correction
+    }
+    this.delta = delta
+
+    const curvature = road.curvatureAt(this.s)
+    this.yawRate = (this.v / WHEELBASE) * Math.tan(delta)
+    this.psi += (this.yawRate - curvature * this.v) * dt
+    this.psi = clamp(this.psi, -0.8, 0.8)
+    this.x += this.v * Math.sin(this.psi) * dt
+    this.s = Math.max(0, this.s + this.v * Math.cos(this.psi) * dt)
+
+    const ratio = GEAR_RATIOS[drivetrain.gear]
+    const driveForce = (drivetrain.torque * ratio * FINAL_DRIVE * DRIVETRAIN_EFFICIENCY) / WHEEL_RADIUS_M
+    const rolling = 0.007 * MASS_KG * G
+    const drag = 0.5 * 1.2 * 5.4 * this.v * this.v
+    const gradeForce = MASS_KG * G * Math.sin(Math.atan(road.gradeAt(this.s)))
+    const brakeDecel = 5.5 * drivetrain.brake
+    let acceleration = (driveForce - rolling - drag - gradeForce) / MASS_KG
+    if (this.v > 0.01) acceleration -= brakeDecel
+    else if (drivetrain.brake > 0.1 && driveForce < rolling + gradeForce) acceleration = Math.min(0, acceleration)
+
+    const oldV = this.v
+    this.v = Math.max(0, this.v + acceleration * dt)
+    if (oldV > 0 && this.v === 0) this.psi *= 0.98
+    this.acceleration = this.v > 0 || acceleration > 0 ? (this.v - oldV) / Math.max(dt, 0.0001) : acceleration
+
+    let scrape = false
+    if (Math.abs(this.x) > GUARD_RAIL_X) {
+      this.x = Math.sign(this.x) * GUARD_RAIL_X
+      this.psi *= 0.5
+      this.v *= Math.max(0, 1 - 0.4 * dt)
+      scrape = this.v > 0.4
+    }
+    this.scraping = scrape
+
+    this.lateralAcceleration = this.v * this.yawRate
+    const bumpStep = Math.floor(this.s / 2)
+    const bump = hash2(bumpStep, 91) * 2 - 1
+    const speedFactor = clamp(this.v / 28, 0, 1)
+    this.bumpVertical = bump * 0.02 * speedFactor
+    this.bumpPitch = bump * 0.0035 * speedFactor
+    this.pitch = clamp(-this.acceleration * 0.0022 + this.bumpPitch, -0.014, 0.014)
+    this.roll = clamp(-this.lateralAcceleration * 0.004, -0.021, 0.021)
+
+    return { scrape, acceleration: this.acceleration, lateralAcceleration: this.lateralAcceleration }
+  }
+}
