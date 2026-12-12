@@ -1,45 +1,62 @@
-import { useEffect, useRef } from "react"
-import { KeyRound } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { ChevronDown, ChevronUp, Play } from "lucide-react"
 import { APP_NAME } from "@/config"
 import { Button } from "@/components/ui/button"
-import { Footer } from "./Footer"
 
 interface StartPanelProps {
   onStart: () => void
   onStartWithoutRadio: () => void
 }
 
+const controlRows: Array<[string, string]> = [
+  ["Up and Down", "throttle and brake"],
+  ["Left and Right", "steer"],
+  ["H", "horn"],
+  ["F", "high beam"],
+  ["R", "rain"],
+  ["W", "wipers"],
+  ["[ and ]", "songs"],
+  ["?", "all keys"],
+]
+
 export function StartPanel({ onStart, onStartWithoutRadio }: StartPanelProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const [controlsOpen, setControlsOpen] = useState(false)
 
   useEffect(() => {
     buttonRef.current?.focus()
   }, [])
 
   return (
-    <div className="panel-backdrop" data-testid="start-panel">
-      <section className="start-panel" aria-labelledby="start-title">
+    <div className="panel-backdrop start-menu-backdrop" data-testid="start-panel">
+      <section className="start-menu" aria-labelledby="start-title">
+        <p className="menu-kicker">Night highway</p>
         <h1 id="start-title">{APP_NAME}</h1>
-        <p className="tagline">A night drive on an Indian highway, with the 90s on the cassette deck.</p>
-        <Button ref={buttonRef} size="lg" className="start-button" onClick={onStart}>
-          <KeyRound aria-hidden="true" />
-          Start engine
-        </Button>
-        <button type="button" className="text-button" onClick={onStartWithoutRadio}>
-          Start without radio
-        </button>
-        <p className="cookie-note">The radio plays 90s songs through YouTube. YouTube may set its own cookies once it starts.</p>
-        <div className="start-keys" aria-label="Main keys">
-          <span>Up and Down: throttle and brake</span>
-          <span>Left and Right: steer</span>
-          <span>H: horn</span>
-          <span>F: high beam</span>
-          <span>R: rain</span>
-          <span>W: wipers</span>
-          <span>[ and ]: songs</span>
-          <span>?: all keys</span>
+        <p className="menu-tagline">A long night drive in an Indian truck cab, with the 90s on the cassette deck.</p>
+        <div className="menu-actions">
+          <Button ref={buttonRef} size="lg" className="start-button" onClick={onStart}>
+            <Play aria-hidden="true" />
+            Start Game
+          </Button>
+          <button type="button" className="menu-secondary" onClick={() => setControlsOpen((open) => !open)} aria-expanded={controlsOpen}>
+            {controlsOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+            Controls
+          </button>
+          <button type="button" className="menu-text-button" onClick={onStartWithoutRadio}>
+            Start without music
+          </button>
         </div>
-        <Footer />
+        {controlsOpen ? (
+          <div className="menu-controls" aria-label="Main controls">
+            {controlRows.map(([key, action]) => (
+              <div key={key} className="menu-control-row">
+                <kbd>{key}</kbd>
+                <span>{action}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <p className="menu-note">Music streams through YouTube after the game starts. YouTube may set its own cookies once it plays.</p>
       </section>
     </div>
   )

@@ -79,7 +79,7 @@ export class TrafficSystem {
 
   private populateInitial(): void {
     for (let i = 0; i < this.sameDirection.length; i += 1) {
-      this.spawnSame(this.sameDirection[i], -160 + i * 48 + hash2(i, 12) * 30, i)
+      this.spawnSame(this.sameDirection[i], 185 + i * 52 + hash2(i, 12) * 35, i)
     }
     for (let i = 0; i < this.oncoming.length; i += 1) {
       this.spawnOncoming(this.oncoming[i], 40 + i * 74 + hash2(i, 21) * 48, i)
@@ -92,10 +92,11 @@ export class TrafficSystem {
     const r3 = hash2(this.spawnCounter + salt, 107)
     const kind = kindFor(r1, false)
     const lane = kind === "slowTruck" ? (r2 < 0.78 ? 0 : 1) : kind === "fastTruck" || kind === "bus" ? (r2 < 0.72 ? 1 : 0) : r2 < 0.5 ? 1 : 2
+    const openingTrafficLane = s > -30 && s < 180 && lane === 0 ? 1 : lane
     vehicle.active = true
     vehicle.kind = kind
-    vehicle.lane = lane
-    vehicle.x = laneCentre(lane) + (r3 - 0.5) * 0.45
+    vehicle.lane = openingTrafficLane
+    vehicle.x = laneCentre(openingTrafficLane) + (r3 - 0.5) * 0.45
     vehicle.s = s
     vehicle.speed = speedFor(kind, r3)
     vehicle.length = kind === "car" ? 4.4 : kind === "bus" ? 11 : 12.5

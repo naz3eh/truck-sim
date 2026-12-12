@@ -39,11 +39,12 @@ export class Vehicle {
 
   step(dt: number, input: { steerLeft: boolean; steerRight: boolean; laneAssist: boolean }, road: RoadPath, drivetrain: Drivetrain): VehicleStepResult {
     const steerTarget = (input.steerLeft ? -1 : 0) + (input.steerRight ? 1 : 0)
-    const rate = steerTarget === 0 ? 2.4 : 1.6
+    const speedT = clamp(this.v / 27.8, 0, 1)
+    const steeringWeight = lerp(1, 0.68, speedT)
+    const rate = (steerTarget === 0 ? 2.4 : 1.6) * steeringWeight
     this.sw += clamp(steerTarget - this.sw, -rate * dt, rate * dt)
 
-    const speedT = clamp(this.v / 27.8, 0, 1)
-    const steerRange = lerp(0.5, 0.05, speedT)
+    const steerRange = lerp(0.5, 0.042, speedT)
     let delta = this.sw * steerRange
     if (input.laneAssist && steerTarget === 0) {
       const laneIndex = clamp(Math.round((this.x + 5.25) / LANE_WIDTH - 0.5), 0, 2)

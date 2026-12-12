@@ -45,14 +45,14 @@ function makeAsphaltTexture(): THREE.CanvasTexture {
         for (let y = 20; y < canvas.height; y += 128) ctx.fillRect(px - width / 2, y, width, 58)
       }
     }
-    paint(-5.25, "rgba(235,235,225,0.8)", 5, false)
-    paint(5.25, "rgba(235,220,70,0.82)", 5, false)
-    paint(8.25, "rgba(235,220,70,0.82)", 5, false)
-    paint(18.75, "rgba(235,235,225,0.72)", 5, false)
-    paint(-1.75, "rgba(235,235,225,0.7)", 4, true)
-    paint(1.75, "rgba(235,235,225,0.7)", 4, true)
-    paint(11.5, "rgba(235,235,225,0.55)", 4, true)
-    paint(15.1, "rgba(235,235,225,0.55)", 4, true)
+    paint(-5.25, "rgba(190,190,182,0.62)", 4, false)
+    paint(5.25, "rgba(205,185,65,0.62)", 4, false)
+    paint(8.25, "rgba(205,185,65,0.62)", 4, false)
+    paint(18.75, "rgba(190,190,182,0.56)", 4, false)
+    paint(-1.75, "rgba(190,190,182,0.54)", 3, true)
+    paint(1.75, "rgba(190,190,182,0.54)", 3, true)
+    paint(11.5, "rgba(185,185,178,0.44)", 3, true)
+    paint(15.1, "rgba(185,185,178,0.44)", 3, true)
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace

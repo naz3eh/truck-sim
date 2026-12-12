@@ -68,7 +68,7 @@ export class CameraController {
 
     if (this.mode === "driver") {
       this.camera.position.set(0.36 + shakeX, 2.25 + shakeY, 0.26)
-      this.camera.rotation.set(snapshot.pitch + this.lookPitch, this.lookYaw, snapshot.roll)
+      this.camera.rotation.set(-0.075 + snapshot.pitch + this.lookPitch, this.lookYaw, snapshot.roll)
       this.camera.fov = 62 + Math.min(3, snapshot.speedKmh / 100 * 3)
     } else {
       this.camera.position.set(0, 4.5, 12)
