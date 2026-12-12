@@ -1,12 +1,12 @@
 import * as THREE from "three"
 import { mulberry32 } from "@/sim/random"
 
-const DUSK_HORIZON = new THREE.Color("#ff7a2a")
-const DUSK_MID = new THREE.Color("#7a3b5e")
-const DUSK_ZENITH = new THREE.Color("#1a2147")
-const NIGHT_HORIZON = new THREE.Color("#10172e")
-const NIGHT_MID = new THREE.Color("#071022")
-const NIGHT_ZENITH = new THREE.Color("#03050c")
+const DUSK_HORIZON = new THREE.Color("#c64022")
+const DUSK_MID = new THREE.Color("#3f1d4f")
+const DUSK_ZENITH = new THREE.Color("#091230")
+const NIGHT_HORIZON = new THREE.Color("#071226")
+const NIGHT_MID = new THREE.Color("#030b1d")
+const NIGHT_ZENITH = new THREE.Color("#01030a")
 
 export class SkyDome {
   readonly group = new THREE.Group()
@@ -109,6 +109,6 @@ export class SkyDome {
     horizon.copy(DUSK_HORIZON).lerp(NIGHT_HORIZON, nightBlend)
     mid.copy(DUSK_MID).lerp(NIGHT_MID, nightBlend)
     zenith.copy(DUSK_ZENITH).lerp(NIGHT_ZENITH, nightBlend)
-    this.starMaterial.opacity = 0.45 + nightBlend * 0.55
+    this.starMaterial.opacity = 0.06 + nightBlend * 0.9
   }
 }

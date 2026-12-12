@@ -1,5 +1,7 @@
-import { Camera, CloudRain, Droplets, Lightbulb, RectangleHorizontal, VolumeX } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { Camera, CloudRain, Droplets, Lightbulb, Megaphone, RectangleHorizontal, VolumeX } from "lucide-react"
 import type { EngineUiState, TruckEngine } from "@/engine/engine"
+import { HORNS, type HornId } from "@/audio/horns"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 interface QuickTogglesProps {
@@ -22,8 +24,22 @@ function ToggleButton({ label, active, onClick, children }: { label: string; act
 }
 
 export function QuickToggles({ engine, state }: QuickTogglesProps) {
+  const [hornNotice, setHornNotice] = useState(false)
+  const previousHorn = useRef(state.hornType)
+  useEffect(() => {
+    if (previousHorn.current === state.hornType) return
+    previousHorn.current = state.hornType
+    setHornNotice(true)
+    const timer = window.setTimeout(() => setHornNotice(false), 1500)
+    return () => window.clearTimeout(timer)
+  }, [state.hornType])
+  const hornLabel = HORNS[state.hornType as HornId]?.label ?? "Windtone"
   return (
     <div className="quick-toggles">
+      {hornNotice ? <div className="horn-notice">{hornLabel}</div> : null}
+      <ToggleButton label={`Horn: ${hornLabel}, press to change`} active={false} onClick={() => engine.cycleHorn()}>
+        <Megaphone size={17} aria-hidden="true" />
+      </ToggleButton>
       <ToggleButton label={`Rain ${state.rainOn ? "on" : "off"}`} active={state.rainOn} onClick={() => engine.toggleRain()}>
         <CloudRain size={17} aria-hidden="true" />
       </ToggleButton>

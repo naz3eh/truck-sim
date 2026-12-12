@@ -27,7 +27,7 @@ export function RadioCard({ radio, state }: RadioCardProps) {
 
   return (
     <aside className="radio-card" data-active={active} data-hidden-player={RADIO_PLAYER_HIDDEN} data-testid="radio-card">
-      <div className="radio-player-shell" data-testid="radio-player-shell" aria-hidden="true">
+      <div className="radio-player-shell" data-testid="radio-player-shell" aria-hidden="true" tabIndex={-1}>
         <div ref={mountRef} className="radio-player-mount" data-testid="radio-player" />
       </div>
 

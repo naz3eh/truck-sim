@@ -30,9 +30,9 @@ export class LightingRig {
   nightBlend = 0
 
   constructor(scene: THREE.Object3D, vehicleRig: THREE.Group) {
-    this.hemisphere = new THREE.HemisphereLight(0x3a4a7a, 0x0a0a0e, 0.55)
+    this.hemisphere = new THREE.HemisphereLight(0x334577, 0x07070b, 0.3)
     scene.add(this.hemisphere)
-    this.ambient = new THREE.AmbientLight(0x27324e, 0.18)
+    this.ambient = new THREE.AmbientLight(0x202c49, 0.09)
     scene.add(this.ambient)
 
     const makeHeadlight = (x: number) => {
@@ -85,8 +85,8 @@ export class LightingRig {
 
   update(dt: number, nightBlend: number, rainWet: number, acceleration: number): void {
     this.nightBlend = nightBlend
-    this.hemisphere.intensity = 0.55 - nightBlend * 0.33
-    this.ambient.intensity = 0.18 - nightBlend * 0.08
+    this.hemisphere.intensity = 0.3 - nightBlend * 0.22
+    this.ambient.intensity = 0.09 - nightBlend * 0.06
     const targetIntensity = this.headlightsOn ? (this.highBeam ? 880 : 560) : 0
     const targetDistance = this.highBeam ? 220 : 140
     const targetAngle = this.highBeam ? 0.3 : 0.42

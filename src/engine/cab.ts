@@ -131,9 +131,10 @@ export class CabInterior {
     const rightPillar = box(0.02, 1.08, 0.03, pillarMaterial, 1.58, 2.07, -1.34)
     leftPillar.rotation.z = -0.12
     rightPillar.rotation.z = 0.12
-    const roof = box(2.55, 0.055, 0.48, pillarMaterial, 0, 2.98, -1.02)
+    const roof = box(6.0, 0.06, 2.4, pillarMaterial, 0, 2.98, -0.2)
+    const windshieldHeader = box(6.0, 0.24, 0.07, pillarMaterial, 0, 2.9, -1.4)
     const visor = box(2.05, 0.022, 0.065, lowerMaterial, 0, 2.83, -1.39)
-    this.group.add(leftPillar, rightPillar, roof, visor)
+    this.group.add(leftPillar, rightPillar, roof, windshieldHeader, visor)
 
     const fringeColors = [0xd94d35, 0xeab43e, 0x2c8273, 0xe7dbc0]
     for (let i = 0; i < 24; i += 1) {

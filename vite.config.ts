@@ -33,11 +33,10 @@ function cspMetaPlugin(): Plugin {
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), cspMetaPlugin()],
   define: {
-    __H90_E2E__: mode === "e2e" || mode === "e2e-hidden" ? "true" : "false",
-    __H90_RADIO_HIDDEN__: mode === "e2e-hidden" ? "true" : "false",
+    __H90_E2E__: mode === "e2e" ? "true" : "false",
   },
   build: {
-    outDir: mode === "e2e-hidden" ? "dist-e2e-hidden" : mode === "e2e" ? "dist-e2e" : "dist",
+    outDir: mode === "e2e" ? "dist-e2e" : "dist",
   },
   preview: {
     headers: allHeaders,

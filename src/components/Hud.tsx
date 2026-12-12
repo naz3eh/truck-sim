@@ -4,6 +4,8 @@ import type { EngineUiState, TruckEngine } from "@/engine/engine"
 import { KeyHints } from "./KeyHints"
 import { QuickToggles } from "./QuickToggles"
 
+const CLEAN_MODE = new URLSearchParams(window.location.search).get("clean") === "1"
+
 interface HudProps {
   engine: TruckEngine
   state: EngineUiState
@@ -12,11 +14,11 @@ interface HudProps {
 export function Hud({ engine, state }: HudProps) {
   return (
     <div className="hud" data-visible={state.hudVisible}>
-      <div className="trip-counter">Trip {state.tripKm.toFixed(1)} km</div>
-      <a className="mix-link" href={MIX_URL} target="_blank" rel="noopener noreferrer">
+      {!CLEAN_MODE ? <div className="trip-counter">Trip {state.tripKm.toFixed(1)} km</div> : null}
+      {!CLEAN_MODE ? <a className="mix-link" href={MIX_URL} target="_blank" rel="noopener noreferrer">
         Open the mix on YouTube
-      </a>
-      <button
+      </a> : null}
+      {!CLEAN_MODE ? <button
         type="button"
         className="key-pill"
         aria-label="Show or hide key hints"
@@ -24,9 +26,9 @@ export function Hud({ engine, state }: HudProps) {
         onClick={() => engine.store.set({ keyHintsOpen: !state.keyHintsOpen })}
       >
         <CircleHelp size={15} aria-hidden="true" /> ? keys
-      </button>
+      </button> : null}
       {state.keyHintsOpen ? <KeyHints /> : null}
-      <QuickToggles engine={engine} state={state} />
+      {!CLEAN_MODE ? <QuickToggles engine={engine} state={state} /> : null}
     </div>
   )
 }

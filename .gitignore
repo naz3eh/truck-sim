@@ -13,7 +13,6 @@ dist-e2e
 dist-ssr
 test-results
 playwright-report
-dist-e2e-hidden
 *.local
 
 # Editor directories and files

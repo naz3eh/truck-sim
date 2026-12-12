@@ -3,6 +3,7 @@ const hints: Array<[string, string]> = [
   ["ArrowDown, S or Space", "brake"],
   ["ArrowLeft and ArrowRight", "steer"],
   ["H", "horn, hold"],
+  ["J", "next horn"],
   ["F", "high beam, tap or hold"],
   ["L", "headlights"],
   ["R", "rain"],

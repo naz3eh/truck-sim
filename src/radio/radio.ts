@@ -138,6 +138,16 @@ export class RadioController {
     else this.player.setVolume(effect.volume)
   }
 
+  private markHiddenPlayer(): void {
+    window.setTimeout(() => {
+      const shell = this.mountElement?.closest(".radio-player-shell")
+      for (const iframe of shell?.querySelectorAll("iframe") ?? []) {
+        iframe.setAttribute("tabindex", "-1")
+        iframe.setAttribute("aria-hidden", "true")
+      }
+    }, 0)
+  }
+
   private loadScript(): void {
     if (this.scriptRequested) return
     this.scriptRequested = true
@@ -163,7 +173,9 @@ export class RadioController {
     const yt = window.YT
     if (!yt?.Player) return
     this.mountElement.textContent = ""
-    this.player = new yt.Player(this.mountElement, {
+    const host = document.createElement("div")
+    this.mountElement.appendChild(host)
+    this.player = new yt.Player(host, {
       width: 356,
       height: 200,
       host: "https://www.youtube-nocookie.com",
@@ -178,6 +190,7 @@ export class RadioController {
       },
       events: {
         onReady: () => {
+          this.markHiddenPlayer()
           this.dispatch({ type: "ready", now: nowSeconds() })
           this.player?.setVolume(this.store.getSnapshot().volume)
           const state = this.store.getSnapshot()
@@ -203,5 +216,6 @@ export class RadioController {
         },
       },
     })
+    this.markHiddenPlayer()
   }
 }

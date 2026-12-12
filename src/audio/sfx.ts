@@ -1,3 +1,4 @@
+import { HORNS, nextHornId, type HornId } from "./horns"
 import { turboFrequency } from "./params"
 
 export class SfxBank {
@@ -6,7 +7,10 @@ export class SfxBank {
   hornActive = false
   hornGainValue = 0
   private hornGain: GainNode | null = null
-  private hornOscillators: OscillatorNode[] = []
+  private hornOscillators: AudioScheduledSourceNode[] = []
+  private hornTimer = 0
+  hornType: HornId = "windtone"
+  hornChanges = 0
   private readonly turboOsc: OscillatorNode
   private readonly turboGain: GainNode
   private readonly rainGain: GainNode
@@ -91,20 +95,35 @@ export class SfxBank {
     osc.stop(at + 1.15)
   }
 
+  cycleHorn(): HornId {
+    const wasActive = this.hornActive
+    if (wasActive) this.setHorn(false)
+    this.hornType = nextHornId(this.hornType)
+    this.hornChanges += 1
+    if (wasActive) this.setHorn(true)
+    return this.hornType
+  }
+
   setHorn(active: boolean): void {
     if (active === this.hornActive) return
     this.hornActive = active
     const at = this.context.currentTime
+    window.clearTimeout(this.hornTimer)
+    this.hornTimer = 0
     if (!active) {
       if (this.hornGain) {
+        const release = HORNS[this.hornType].release
         this.hornGain.gain.cancelScheduledValues(at)
-        this.hornGain.gain.setTargetAtTime(0, at, 0.045)
+        this.hornGain.gain.setTargetAtTime(0, at, release / 4)
         const gain = this.hornGain
-        const oscillators = this.hornOscillators
+        const sources = this.hornOscillators
         window.setTimeout(() => {
-          for (const osc of oscillators) osc.stop()
+          for (const source of sources) {
+            try { source.stop() } catch { void 0 }
+            source.disconnect()
+          }
           gain.disconnect()
-        }, 220)
+        }, Math.max(220, release * 1000 + 80))
       }
       this.hornGain = null
       this.hornOscillators = []
@@ -112,28 +131,83 @@ export class SfxBank {
       return
     }
 
+    const horn = HORNS[this.hornType]
     const gain = this.context.createGain()
     gain.gain.setValueAtTime(0.0001, at)
-    gain.gain.exponentialRampToValueAtTime(0.22, at + 0.03)
+    gain.gain.exponentialRampToValueAtTime(0.2, at + horn.attack)
     const filter = this.context.createBiquadFilter()
     filter.type = "lowpass"
-    filter.frequency.value = 2400
-    gain.connect(this.destination)
+    filter.frequency.value = horn.lowpass
+    filter.Q.value = horn.resonance
     filter.connect(gain)
+    gain.connect(this.destination)
     this.hornGain = gain
-    this.hornOscillators = [392, 494, 587, 784, 988].map((frequency, index) => {
+    this.hornOscillators = []
+    this.hornGainValue = 0.2
+
+    const addOscillator = (type: OscillatorType, frequency: number, level: number, detune = 0): OscillatorNode => {
       const osc = this.context.createOscillator()
-      osc.type = "sawtooth"
-      osc.frequency.value = frequency
-      osc.detune.value = (index - 2) * 5
+      osc.type = type
+      osc.frequency.setValueAtTime(frequency * (1 - horn.onsetDip), at)
+      osc.frequency.linearRampToValueAtTime(frequency, at + 0.06)
+      osc.detune.value = detune
       const noteGain = this.context.createGain()
-      noteGain.gain.value = 0.2
+      noteGain.gain.value = level
       osc.connect(noteGain)
       noteGain.connect(filter)
       osc.start(at)
+      this.hornOscillators.push(osc)
       return osc
-    })
-    this.hornGainValue = 0.22
+    }
+
+    if (horn.id === "musical") {
+      let step = 0
+      const playPipe = () => {
+        if (!this.hornActive || this.hornGain !== gain) return
+        const noteAt = this.context.currentTime
+        const pipe = horn.riff[step % horn.riff.length]
+        const osc = this.context.createOscillator()
+        osc.type = "sawtooth"
+        osc.frequency.setValueAtTime(horn.frequencies[pipe] * 0.985, noteAt)
+        osc.frequency.linearRampToValueAtTime(horn.frequencies[pipe], noteAt + 0.04)
+        const noteGain = this.context.createGain()
+        noteGain.gain.setValueAtTime(0.0001, noteAt)
+        noteGain.gain.exponentialRampToValueAtTime(0.28, noteAt + 0.03)
+        noteGain.gain.exponentialRampToValueAtTime(0.0001, noteAt + horn.noteMs / 1000)
+        osc.connect(noteGain)
+        noteGain.connect(filter)
+        osc.start(noteAt)
+        osc.stop(noteAt + horn.noteMs / 1000 + 0.03)
+        step += 1
+        this.hornTimer = window.setTimeout(playPipe, horn.noteMs)
+      }
+      playPipe()
+    } else {
+      for (const [index, frequency] of horn.frequencies.entries()) {
+        const detune = (index === 0 ? -0.5 : 0.5) * horn.detuneCents
+        addOscillator("sawtooth", frequency, horn.id === "windtone" ? 0.18 : 0.28, detune)
+        if (horn.id === "windtone") addOscillator("square", frequency, 0.08, detune)
+        if (horn.octaveDown && index === 0) addOscillator("sine", frequency / 2, 0.16)
+      }
+    }
+
+    if (horn.noiseBurst) {
+      const noise = this.context.createBufferSource()
+      noise.buffer = this.whiteNoise()
+      const band = this.context.createBiquadFilter()
+      band.type = "bandpass"
+      band.frequency.value = 1500
+      const noiseGain = this.context.createGain()
+      noiseGain.gain.setValueAtTime(0.0001, at)
+      noiseGain.gain.exponentialRampToValueAtTime(0.12, at + 0.02)
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.08)
+      noise.connect(band)
+      band.connect(noiseGain)
+      noiseGain.connect(filter)
+      noise.start(at)
+      noise.stop(at + 0.1)
+      this.hornOscillators.push(noise)
+    }
   }
 
   airBrake(): void {
