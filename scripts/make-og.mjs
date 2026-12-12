@@ -3,7 +3,7 @@ import { mkdirSync, statSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 
 const port = 4293
-const server = spawn('npm', ['run', 'preview', '--', '--port', String(port), '--strictPort'], { stdio: 'ignore' })
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(port), '--strictPort'], { stdio: 'ignore' })
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 try {
   let ready = false
@@ -18,11 +18,10 @@ try {
   mkdirSync('public', { recursive: true })
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } })
-  await page.goto(`http://localhost:${port}/?clean=1&quality=high`)
+  await page.goto(`http://localhost:${port}/?clean=1&quality=high&capture=1&captureStart=720&captureSpeed=14`)
   await page.getByRole('button', { name: 'Start without music' }).click()
-  await page.keyboard.press('KeyN')
   await page.keyboard.down('ArrowUp')
-  await page.waitForTimeout(18000)
+  await page.waitForTimeout(3500)
   await page.keyboard.up('ArrowUp')
   await page.screenshot({ path: 'public/og.jpg', type: 'jpeg', quality: 82 })
   await browser.close()

@@ -152,6 +152,24 @@ export class TruckEngine {
     this.canvas = canvas
     this.radio = radio
     this.latestSnapshot = this.world.snapshot(this.input)
+    const captureParams = new URLSearchParams(window.location.search)
+    const captureMode = captureParams.get("capture") === "1"
+    const captureStart = captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
+    const captureSpeed = captureMode ? Number(captureParams.get("captureSpeed") ?? "0") : 0
+    if (captureMode) {
+      this.nightTarget = 1
+      this.nightBlend = 1
+    }
+    if ((Number.isFinite(captureStart) && captureStart > 0) || (Number.isFinite(captureSpeed) && captureSpeed > 0)) {
+      if (Number.isFinite(captureStart) && captureStart > 0) {
+        this.world.vehicle.s = captureStart
+        for (const vehicle of [...this.world.traffic.sameDirection, ...this.world.traffic.oncoming]) vehicle.s += captureStart
+        this.previousS = captureStart
+        this.currentS = captureStart
+      }
+      if (Number.isFinite(captureSpeed) && captureSpeed > 0) this.world.vehicle.v = captureSpeed
+      this.latestSnapshot = this.world.snapshot(this.input)
+    }
     this.quality = new QualityManager(rendererString, window.location.href)
     this.quality.onTierChange = () => this.applyQuality()
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" })

@@ -5,8 +5,8 @@ const DUSK_HORIZON = new THREE.Color("#c64022")
 const DUSK_MID = new THREE.Color("#3f1d4f")
 const DUSK_ZENITH = new THREE.Color("#091230")
 const NIGHT_HORIZON = new THREE.Color("#071226")
-const NIGHT_MID = new THREE.Color("#030b1d")
-const NIGHT_ZENITH = new THREE.Color("#01030a")
+const NIGHT_MID = new THREE.Color("#041638")
+const NIGHT_ZENITH = new THREE.Color("#020a24")
 
 export class SkyDome {
   readonly group = new THREE.Group()
