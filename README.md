@@ -21,6 +21,7 @@ Open the local URL printed by Vite. Choose **Start Game** for music or **Start w
 | Arrow Left / Arrow Right | steer |
 | S or Space | brake |
 | H | horn |
+| J | next horn |
 | F | high beam |
 | L | headlights |
 | R / W | rain / wipers |
@@ -47,6 +48,8 @@ npm run e2e
 npm run e2e:radio
 ```
 
+Add `?clean=1` to the URL for a recording view without the HUD controls.
+
 `npm run e2e` uses a stubbed YouTube player for deterministic browser tests. `npm run e2e:radio` performs a live YouTube playback check and therefore depends on network access, embed availability, and YouTube autoplay behavior.
 
 ## Architecture
@@ -62,3 +65,11 @@ The game is static and client-only. It has no backend, account system, analytics
 ## YouTube playback
 
 The radio starts only after a user chooses **Start Game**. The player is intentionally positioned off-screen while a compact in-game popup exposes the current song and playback controls. YouTube playback remains subject to YouTube's embed, autoplay, cookie, and regional-availability policies. A YouTube mix link is provided as a fallback.
+
+## Prior art
+
+Truck-driving and relaxed driving games exist in several forms. Related examples include [Bharat Truck Simulator](https://bharattrucksimulator.com/), [Puneri](https://nh48.vercel.app/), [Slow Roads](https://slowroads.io/), and [Euro Truck Simulator 2](https://eurotrucksimulator2.com/).
+
+## License
+
+The code is MIT licensed. See [LICENSE](LICENSE). Third-party package and media notes are in [THIRD_PARTY.md](THIRD_PARTY.md).

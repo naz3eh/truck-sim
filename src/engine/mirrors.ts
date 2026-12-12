@@ -103,8 +103,14 @@ export class MirrorSystem {
     camera.rotation.order = "YXZ"
     camera.rotation.set(-0.08, this.rig.rotation.y + Math.PI + side * 0.16, 0)
     const previousTarget = this.renderer.getRenderTarget()
+    const leftVisible = this.leftQuad.visible
+    const rightVisible = this.rightQuad.visible
+    this.leftQuad.visible = false
+    this.rightQuad.visible = false
     this.renderer.setRenderTarget(target)
     this.renderer.render(this.scene, camera)
     this.renderer.setRenderTarget(previousTarget)
+    this.leftQuad.visible = leftVisible
+    this.rightQuad.visible = rightVisible
   }
 }

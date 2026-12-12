@@ -12,6 +12,7 @@ const controlRows: Array<[string, string]> = [
   ["Up and Down", "throttle and brake"],
   ["Left and Right", "steer"],
   ["H", "horn"],
+  ["J", "next horn"],
   ["F", "high beam"],
   ["R", "rain"],
   ["W", "wipers"],
@@ -57,6 +58,7 @@ export function StartPanel({ onStart, onStartWithoutRadio }: StartPanelProps) {
           </div>
         ) : null}
         <p className="menu-note">Music streams through YouTube after the game starts. YouTube may set its own cookies once it plays.</p>
+        <p className="menu-note mobile-keyboard-note">This game needs a keyboard. Open it on a laptop.</p>
       </section>
     </div>
   )

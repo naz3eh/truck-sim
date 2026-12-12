@@ -52,6 +52,7 @@ export interface EngineUiState {
   laneAssist: boolean
   manualGearbox: boolean
   mirrorsMode: "off" | "low" | "high"
+  hornType: string
   mutedAll: boolean
   radioMuted: boolean
   hudVisible: boolean
@@ -81,6 +82,7 @@ function initialUiState(): EngineUiState {
     laneAssist: true,
     manualGearbox: false,
     mirrorsMode: "high",
+    hornType: "windtone",
     mutedAll: false,
     radioMuted: false,
     hudVisible: true,
@@ -150,11 +152,29 @@ export class TruckEngine {
     this.canvas = canvas
     this.radio = radio
     this.latestSnapshot = this.world.snapshot(this.input)
+    const captureParams = new URLSearchParams(window.location.search)
+    const captureMode = captureParams.get("capture") === "1"
+    const captureStart = captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
+    const captureSpeed = captureMode ? Number(captureParams.get("captureSpeed") ?? "0") : 0
+    if (captureMode) {
+      this.nightTarget = 1
+      this.nightBlend = 1
+    }
+    if ((Number.isFinite(captureStart) && captureStart > 0) || (Number.isFinite(captureSpeed) && captureSpeed > 0)) {
+      if (Number.isFinite(captureStart) && captureStart > 0) {
+        this.world.vehicle.s = captureStart
+        for (const vehicle of [...this.world.traffic.sameDirection, ...this.world.traffic.oncoming]) vehicle.s += captureStart
+        this.previousS = captureStart
+        this.currentS = captureStart
+      }
+      if (Number.isFinite(captureSpeed) && captureSpeed > 0) this.world.vehicle.v = captureSpeed
+      this.latestSnapshot = this.world.snapshot(this.input)
+    }
     this.quality = new QualityManager(rendererString, window.location.href)
     this.quality.onTierChange = () => this.applyQuality()
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" })
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 0.9
+    this.renderer.toneMappingExposure = 0.82
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.scene = createScene()
     this.scene.environment = createEnvironment(this.renderer)
@@ -237,6 +257,12 @@ export class TruckEngine {
     this.mutedAll = !this.mutedAll
     this.audio.setMuted(this.mutedAll)
     this.radio.setMuted(this.mutedAll || this.radio.store.getSnapshot().muted)
+    this.inputActivity()
+  }
+
+  cycleHorn(): void {
+    const hornType = this.audio.sfx?.cycleHorn() ?? "windtone"
+    this.store.set({ hornType })
     this.inputActivity()
   }
 
@@ -384,6 +410,9 @@ export class TruckEngine {
           this.lighting.setHighBeam(true)
         }
         break
+      case "KeyJ":
+        this.cycleHorn()
+        break
       case "KeyQ":
         this.cycleMirrors()
         break
@@ -503,15 +532,15 @@ export class TruckEngine {
     const snapshot = this.latestSnapshot
     const centre = this.world.road.sample(visualS)
     this.worldGroup.position.set(-centre.x, -centre.y, -centre.z)
-    this.nightBlend += (this.nightTarget - this.nightBlend) * Math.min(1, dt / 4)
+    this.nightBlend += (this.nightTarget - this.nightBlend) * Math.min(1, dt / 2.2)
     this.sky.update(this.nightBlend)
     const fog = this.scene.fog as THREE.FogExp2
-    const duskFog = new THREE.Color(0x1a2147)
-    const nightFog = new THREE.Color(0x050914)
+    const duskFog = new THREE.Color(0x101936)
+    const nightFog = new THREE.Color(0x020610)
     fog.color.copy(duskFog).lerp(nightFog, this.nightBlend)
     const wetTarget = this.input.rainOn ? 1 : 0
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 3)
-    fog.density = (0.0085 + this.nightBlend * 0.003) * (1 + this.wetness * 0.2)
+    fog.density = (0.0095 + this.nightBlend * 0.0035) * (1 + this.wetness * 0.2)
     this.roadChunks.setWetness(this.wetness)
     this.roadChunks.update(this.world.vehicle.s)
     this.props.update(this.world.vehicle.s)
@@ -569,6 +598,7 @@ export class TruckEngine {
       this.trackBrakeEvents(snapshot)
     }
 
+    this.bloomPass.strength = 0.5 + this.nightBlend * 0.22
     this.composer.render()
     this.updateStore(dt, snapshot, radioState)
   }
@@ -614,6 +644,7 @@ export class TruckEngine {
       laneAssist: this.input.laneAssist,
       manualGearbox: this.input.manual,
       mirrorsMode: this.mirrors.mode,
+      hornType: this.audio.sfx?.hornType ?? "windtone",
       mutedAll: this.mutedAll,
       radioMuted: radioState.muted,
       hudVisible,
@@ -676,6 +707,12 @@ export class TruckEngine {
       },
       get mirrorMode() {
         return engine.mirrors.mode
+      },
+      get hornType() {
+        return engine.audio.sfx?.hornType ?? "windtone"
+      },
+      get hornChanges() {
+        return engine.audio.sfx?.hornChanges ?? 0
       },
       get mirrorFrames() {
         return { left: engine.mirrors.leftFrames, right: engine.mirrors.rightFrames }

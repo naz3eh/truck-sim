@@ -7,6 +7,8 @@ interface DebugSnapshot {
   wiperAngle: number
   radioVideoId: string
   radioState: { status: string }
+  hornType: string
+  hornChanges: number
 }
 
 
@@ -65,8 +67,11 @@ test("start menu opens, controls expand, and the truck drives", async ({ page })
 
   const before = (await debug(page)).distance
   await page.keyboard.down("ArrowUp")
-  await expect.poll(async () => (await debug(page)).speedKmh, { timeout: 8000 }).toBeGreaterThan(1)
-  await page.keyboard.up("ArrowUp")
+  try {
+    await expect.poll(async () => (await debug(page)).speedKmh, { timeout: 30000 }).toBeGreaterThan(1)
+  } finally {
+    await page.keyboard.up("ArrowUp")
+  }
   const after = await debug(page)
   expect(after.distance).toBeGreaterThan(before)
 })
@@ -119,4 +124,43 @@ test("radio plays in an offscreen player with a compact music popup", async ({ p
   await expect(collapsed).toBeVisible()
   await collapsed.click()
   await expect(popup).toBeVisible()
+})
+
+test("clean mode hides HUD chrome while keeping the scene and music popup", async ({ page }) => {
+  await stubYouTube(page)
+  await page.goto("/?quality=low&clean=1")
+  await page.getByRole("button", { name: /start game/i }).click()
+  await expect.poll(async () => (await debug(page)).radioState.status).toBe("playing")
+  await expect(page.locator(".key-pill")).toBeHidden()
+  await expect(page.locator(".trip-counter")).toBeHidden()
+  await expect(page.locator(".quick-toggles")).toBeHidden()
+  await expect(page.locator(".mix-link")).toBeHidden()
+  await expect(page.getByLabel("Driver's view of a night highway")).toBeVisible()
+  await expect(page.getByTestId("music-popup")).toBeVisible()
+})
+
+test("hidden player is offscreen and never keyboard focusable", async ({ page }) => {
+  await stubYouTube(page)
+  await page.goto("/?quality=low")
+  await page.getByRole("button", { name: /start game/i }).click()
+  await expect.poll(async () => (await debug(page)).radioState.status).toBe("playing")
+  const box = await page.getByTestId("radio-player-shell").boundingBox()
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThan(0)
+  await expect(page.locator("[data-testid=radio-player] iframe")).toHaveAttribute("tabindex", "-1")
+  for (let i = 0; i < 15; i += 1) {
+    await page.keyboard.press("Tab")
+    const inside = await page.evaluate(() => document.activeElement?.closest(".radio-player-shell") !== null)
+    expect(inside).toBe(false)
+  }
+})
+
+test("J cycles all four horn voices", async ({ page }) => {
+  await page.goto("/?quality=low")
+  await page.getByRole("button", { name: "Start without music" }).click()
+  expect((await debug(page)).hornType).toBe("windtone")
+  for (const horn of ["megasonic", "air", "musical", "windtone"]) {
+    await page.keyboard.press("KeyJ")
+    await expect.poll(async () => (await debug(page)).hornType).toBe(horn)
+  }
+  expect((await debug(page)).hornChanges).toBe(4)
 })

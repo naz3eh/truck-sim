@@ -20,12 +20,6 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 30_000,
     },
-    {
-      command: "npm run preview -- --mode e2e-hidden --port 4284 --strictPort",
-      url: "http://localhost:4284",
-      reuseExistingServer: false,
-      timeout: 30_000,
-    },
   ],
   projects: [
     {

@@ -127,19 +127,20 @@ export class CabInterior {
     this.group.add(this.wheelGroup)
 
     const pillarMaterial = new THREE.MeshStandardMaterial({ color: 0x242932, roughness: 0.72 })
-    const leftPillar = box(0.02, 1.08, 0.03, pillarMaterial, -1.58, 2.07, -1.34)
-    const rightPillar = box(0.02, 1.08, 0.03, pillarMaterial, 1.58, 2.07, -1.34)
+    const leftPillar = box(0.02, 1.52, 0.03, pillarMaterial, -1.58, 2.24, -1.34)
+    const rightPillar = box(0.02, 1.52, 0.03, pillarMaterial, 1.58, 2.24, -1.34)
     leftPillar.rotation.z = -0.12
     rightPillar.rotation.z = 0.12
-    const roof = box(2.55, 0.055, 0.48, pillarMaterial, 0, 2.98, -1.02)
-    const visor = box(2.05, 0.022, 0.065, lowerMaterial, 0, 2.83, -1.39)
-    this.group.add(leftPillar, rightPillar, roof, visor)
+    const roof = box(8.0, 0.06, 2.4, pillarMaterial, 0, 3.22, -0.2)
+    const windshieldHeader = box(8.0, 0.2, 0.07, pillarMaterial, 0, 3.09, -1.4)
+    const visor = box(2.05, 0.022, 0.065, lowerMaterial, 0, 3.0, -1.39)
+    this.group.add(leftPillar, rightPillar, roof, windshieldHeader, visor)
 
     const fringeColors = [0xd94d35, 0xeab43e, 0x2c8273, 0xe7dbc0]
     for (let i = 0; i < 24; i += 1) {
       const color = fringeColors[i % fringeColors.length]
       const strip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.05, 0.01), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.18, roughness: 0.86 }))
-      strip.position.set(-1.04 + i * 0.09, 2.75, -1.36)
+      strip.position.set(-1.04 + i * 0.09, 2.92, -1.36)
       this.fringe.push(strip)
       this.group.add(strip)
     }
