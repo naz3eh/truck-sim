@@ -1,0 +1,64 @@
+# Highway 90s
+
+A browser truck-driving game set on a night highway in a decorated Indian truck cab. It uses procedural three.js visuals, a renderer-independent vehicle simulation, Web Audio synthesis, and a YouTube IFrame-powered 90s Hindi radio.
+
+## Run locally
+
+Requires Node.js 24.x.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. Choose **Start Game** for music or **Start without music**.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Arrow Up / Arrow Down | throttle / brake |
+| Arrow Left / Arrow Right | steer |
+| S or Space | brake |
+| H | horn |
+| F | high beam |
+| L | headlights |
+| R / W | rain / wipers |
+| N | dusk or night ambience |
+| C | driver or chase camera |
+| A | lane assist |
+| T, X, Z | manual gearbox and shifting |
+| [ / ] | previous / next song |
+| M, Shift+M | mute radio / mute everything |
+| - / = | radio volume |
+| Q | mirror quality |
+| P or Esc | pause |
+| ? | key hints |
+
+## Verification
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run check-tracks
+npm run build
+npm run e2e
+npm run e2e:radio
+```
+
+`npm run e2e` uses a stubbed YouTube player for deterministic browser tests. `npm run e2e:radio` performs a live YouTube playback check and therefore depends on network access, embed availability, and YouTube autoplay behavior.
+
+## Architecture
+
+- `src/sim` contains the fixed-step truck, drivetrain, traffic, road, rain, and wiper simulation without renderer or React dependencies.
+- `src/engine` contains the three.js scene, cab, camera, lighting, traffic meshes, mirrors, audio integration, and quality scaling.
+- `src/components` contains the start menu, HUD, pause UI, and compact music popup.
+- `src/radio` contains the playlist, YouTube controller, and playback state machine.
+- `tests/unit` covers the simulation and playlist invariants; `tests/e2e` covers browser-level driving, controls, pause behavior, and hidden-radio presentation.
+
+The game is static and client-only. It has no backend, account system, analytics, storage, or build-time asset pipeline beyond bundled fonts and generated code.
+
+## YouTube playback
+
+The radio starts only after a user chooses **Start Game**. The player is intentionally positioned off-screen while a compact in-game popup exposes the current song and playback controls. YouTube playback remains subject to YouTube's embed, autoplay, cookie, and regional-availability policies. A YouTube mix link is provided as a fallback.

@@ -8,21 +8,21 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL: "http://localhost:4283",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
   webServer: [
     {
-      command: "npm run preview -- --port 4173 --strictPort",
-      url: "http://localhost:4173",
+      command: "npm run preview -- --mode e2e --port 4283 --strictPort",
+      url: "http://localhost:4283",
       reuseExistingServer: false,
       timeout: 30_000,
     },
     {
-      command: "npm run preview -- --mode e2e-hidden --port 4174 --strictPort",
-      url: "http://localhost:4174",
+      command: "npm run preview -- --mode e2e-hidden --port 4284 --strictPort",
+      url: "http://localhost:4284",
       reuseExistingServer: false,
       timeout: 30_000,
     },
