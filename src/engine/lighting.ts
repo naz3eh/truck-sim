@@ -48,7 +48,7 @@ function makeBeamMaterial(): THREE.ShaderMaterial {
       varying vec3 vViewPosition;
       void main() {
         float facing = abs(dot(normalize(vNormal), normalize(vViewPosition)));
-        float softEdge = pow(facing, 1.9);
+        float softEdge = 0.45 + 0.55 * pow(facing, 1.4);
         float endFade = smoothstep(0.015, 0.16, vUv.y) * (1.0 - smoothstep(0.86, 1.0, vUv.y));
         float distanceFade = exp(-vUv.y * 1.75);
         float dust = 0.86 + 0.09 * sin(vUv.y * 41.0 + time * 0.7) + 0.05 * sin(vUv.y * 93.0 - time * 1.1);
@@ -79,9 +79,11 @@ class BeamDust {
         varying float vFade;
         void main() {
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          float distanceToBeam = abs(position.x) / max(1.0, abs(position.z) * 0.12);
-          vFade = clamp(1.25 - distanceToBeam, 0.0, 1.0) * smoothstep(-46.0, -4.0, position.z);
-          gl_PointSize = 16.0 / max(1.0, -mvPosition.z);
+          float axisY = 1.45 + position.z * 0.024;
+          float width = 0.45 + abs(position.z) * 0.085;
+          float distanceToBeam = length(vec2(position.x, position.y - axisY)) / width;
+          vFade = clamp(1.15 - distanceToBeam, 0.0, 1.0) * smoothstep(-46.0, -4.0, position.z);
+          gl_PointSize = 24.0 / max(1.0, -mvPosition.z);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -104,8 +106,9 @@ class BeamDust {
   private reset(index: number, initial = false): void {
     const z = initial ? -4 - Math.random() * 38 : -38 - Math.random() * 5
     const spread = Math.max(0.5, Math.abs(z) * 0.09)
-    this.positions[index * 3] = (Math.random() - 0.5) * spread * 2
-    this.positions[index * 3 + 1] = 0.35 + Math.random() * 3.2
+    this.positions[index * 3] = (Math.random() - 0.5) * spread * 1.7
+    const axisY = 1.45 + z * 0.024
+    this.positions[index * 3 + 1] = Math.max(0.12, axisY + (Math.random() - 0.5) * spread * 0.85)
     this.positions[index * 3 + 2] = z
   }
 
@@ -290,7 +293,7 @@ export class LightingRig {
       light.angle += (targetAngle - light.angle) * Math.min(1, dt / 0.12)
       light.target.position.y = 0.15 - acceleration * 0.05
     }
-    const beamOpacity = this.headlightsOn ? (this.highBeam ? 0.05 : 0.025) * darkBlend * (1 + rainWet * 1.4) : 0
+    const beamOpacity = this.headlightsOn ? (this.highBeam ? 0.065 : 0.04) * darkBlend * (1 + rainWet * 1.4) : 0
     for (const beam of [this.beamLeft, this.beamRight]) {
       const material = beam.material as THREE.ShaderMaterial
       material.uniforms.opacity.value = beamOpacity
@@ -299,7 +302,7 @@ export class LightingRig {
     }
     this.beamLeft.scale.z = this.highBeam ? 1.5 : 1
     this.beamRight.scale.z = this.highBeam ? 1.5 : 1
-    this.beamDust.update(dt, speed, this.headlightsOn ? darkBlend * (0.3 + rainWet * 0.3) : 0)
+    this.beamDust.update(dt, speed, this.headlightsOn ? darkBlend * (0.42 + rainWet * 0.32) : 0)
     ;(this.groundPool.material as THREE.MeshBasicMaterial).opacity = this.headlightsOn ? (0.28 + rainWet * 0.12) * darkBlend : 0
   }
 

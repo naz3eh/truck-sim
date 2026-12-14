@@ -256,16 +256,18 @@ export class CabInterior {
     this.group.add(this.fringeMesh)
 
     const mirrorMaterial = new THREE.MeshBasicMaterial({ color: 0x080b10 })
-    this.mirrorLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), mirrorMaterial)
-    this.mirrorRight = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), mirrorMaterial.clone())
-    this.mirrorLeft.position.set(-1.72, 2.0, -1.2)
-    this.mirrorRight.position.set(1.72, 2.0, -1.2)
+    this.mirrorLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22), mirrorMaterial)
+    this.mirrorRight = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22), mirrorMaterial.clone())
+    this.mirrorLeft.position.set(-1.72, 2.0, -1.635)
+    this.mirrorRight.position.set(1.72, 2.0, -1.635)
     this.mirrorLeft.rotation.y = 0.28
     this.mirrorRight.rotation.y = -0.28
     const armMaterial = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.6, metalness: 0.35 })
     const armsAndHandles = mergedMesh([
-      boxPart(0.02, 0.02, 0.42, -1.5, 1.9, -0.9, 0, -0.38, 0),
-      boxPart(0.02, 0.02, 0.42, 1.5, 1.9, -0.9, 0, 0.38, 0),
+      boxPart(0.39, 0.27, 0.025, -1.72, 2.0, -1.65, 0, 0.28, 0),
+      boxPart(0.39, 0.27, 0.025, 1.72, 2.0, -1.65, 0, -0.28, 0),
+      boxPart(0.02, 0.02, 0.62, -1.52, 1.9, -1.18, 0, -0.3, 0),
+      boxPart(0.02, 0.02, 0.62, 1.52, 1.9, -1.18, 0, 0.3, 0),
       boxPart(0.05, 0.34, 0.05, -1.18, 1.55, -0.46),
       boxPart(0.05, 0.34, 0.05, 1.18, 1.55, -0.46),
     ], armMaterial)
