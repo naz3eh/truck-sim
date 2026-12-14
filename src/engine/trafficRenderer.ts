@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
 import type { TrafficVehicle } from "@/sim/traffic"
-import { buildTruck, type TruckRole } from "./truckModel"
+import { buildTruck, setVehicleLamps, updateVehicleWheels, type TruckRole } from "./truckModel"
 
 function roleFor(vehicle: TrafficVehicle): TruckRole {
   if (vehicle.kind === "car") return "car"
@@ -30,12 +30,12 @@ export class TrafficRenderer {
     }
   }
 
-  update(same: readonly TrafficVehicle[], oncoming: readonly TrafficVehicle[], maxSame: number): void {
-    this.updateList(this.sameObjects, same, maxSame, false)
-    this.updateList(this.oncomingObjects, oncoming, oncoming.length, true)
+  update(same: readonly TrafficVehicle[], oncoming: readonly TrafficVehicle[], maxSame: number, dt = 0, night = false, time = 0): void {
+    this.updateList(this.sameObjects, same, maxSame, false, dt, night, time)
+    this.updateList(this.oncomingObjects, oncoming, oncoming.length, true, dt, night, time)
   }
 
-  private updateList(objects: THREE.Group[], vehicles: readonly TrafficVehicle[], maxCount: number, opposite: boolean): void {
+  private updateList(objects: THREE.Group[], vehicles: readonly TrafficVehicle[], maxCount: number, opposite: boolean, dt: number, night: boolean, time: number): void {
     for (let i = 0; i < objects.length; i += 1) {
       const object = objects[i]
       const vehicle = vehicles[i]
@@ -51,6 +51,14 @@ export class TrafficRenderer {
       object.rotation.set(0, Math.atan2(-sample.tangentX, -sample.tangentZ) + (opposite ? Math.PI : 0), sample.banking * 0.4)
       object.scale.setScalar(vehicle.kind === "car" ? 0.9 : 1)
       object.userData.kind = roleFor(vehicle)
+      updateVehicleWheels(object, vehicle.speed, dt)
+      setVehicleLamps(object, {
+        night,
+        braking: vehicle.braking,
+        indicator: vehicle.indicator,
+        blinkOn: time % 0.66 < 0.33,
+        headlights: true,
+      })
     }
   }
 }

@@ -1,4 +1,5 @@
 import { Drivetrain } from "./drivetrain"
+import { createCruiseState, resetCruiseState, stepCruise } from "./cruise"
 import type { InputState } from "./input"
 import { Garland, NimbuMirchi } from "./jostle"
 import { RainField } from "./rain"
@@ -69,6 +70,7 @@ export class World {
   contactPulse = false
   private idleShake = 1
   private readonly trafficEnabled: boolean
+  private readonly cruiseState = createCruiseState()
 
   constructor(road = new RoadPath(), trafficEnabled = true) {
     this.road = road
@@ -76,7 +78,18 @@ export class World {
   }
 
   step(dt: number, input: InputState): WorldSnapshot {
-    const torque = this.drivetrain.step(dt, input, this.vehicle.v, this.time)
+    const cruiseActive = input.cruiseTarget > 0 && !input.brake && this.vehicle.v * 3.6 >= 25
+    if (input.cruiseTarget > 0 && (input.brake || this.vehicle.v * 3.6 < 25)) {
+      input.cruiseTarget = 0
+      resetCruiseState(this.cruiseState)
+    }
+    const cruiseThrottle = cruiseActive ? stepCruise(this.cruiseState, this.vehicle.v, input.cruiseTarget, dt) : 0
+    if (!cruiseActive && input.cruiseTarget <= 0) resetCruiseState(this.cruiseState)
+    const controlInput = {
+      ...input,
+      throttleAmount: input.throttle ? Math.max(1, cruiseThrottle) : cruiseThrottle,
+    }
+    const torque = this.drivetrain.step(dt, controlInput, this.vehicle.v, this.time)
     void torque
     const vehicleStep = this.vehicle.step(dt, input, this.road, this.drivetrain)
     if (this.trafficEnabled) {
@@ -93,8 +106,8 @@ export class World {
     const wiperSnapshot = this.wipers.step(dt, input.wipersOn)
     this.rain.step(dt, input.rainOn, this.vehicle.v, wiperSnapshot)
     const idleShake = this.idleShake
-    this.garland.step(dt, vehicleStep.acceleration, vehicleStep.lateralAcceleration, this.vehicle.bumpVertical * 30, idleShake, this.time)
-    this.nimbu.step(dt, vehicleStep.acceleration, vehicleStep.lateralAcceleration)
+    this.garland.step(dt, vehicleStep.acceleration, -vehicleStep.lateralAcceleration, this.vehicle.bumpVertical * 30, idleShake, this.time)
+    this.nimbu.step(dt, vehicleStep.acceleration, -vehicleStep.lateralAcceleration)
     this.time += dt
     return this.snapshot(input)
   }
@@ -116,7 +129,7 @@ export class World {
       x: this.vehicle.x,
       psi: this.vehicle.psi,
       steering: this.vehicle.sw,
-      steeringVisual: this.vehicle.sw * 400,
+      steeringVisual: this.vehicle.sw * 450,
       acceleration: this.vehicle.acceleration,
       lateralAcceleration: this.vehicle.lateralAcceleration,
       pitch: this.vehicle.pitch,

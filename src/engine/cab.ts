@@ -207,8 +207,8 @@ export class CabInterior {
     void amberMaterial
   }
 
-  update(dt: number, snapshot: WorldSnapshot, deckState: DeckDisplayState, highBeam: boolean, headlightsOn: boolean, engineRunning: boolean, reducedMotion: boolean): void {
-    this.gauges.update(dt, snapshot.speedKmh, snapshot.rpm, snapshot.tripKm, snapshot.gearLabel, highBeam, headlightsOn, !engineRunning && snapshot.speedKmh < 0.5, snapshot.wiperThump)
+  update(dt: number, snapshot: WorldSnapshot, deckState: DeckDisplayState, highBeam: boolean, headlightsOn: boolean, engineRunning: boolean, reducedMotion: boolean, indicator: "off" | "left" | "right" | "hazard" = "off", cruiseKmh = 0): void {
+    this.gauges.update(dt, snapshot.speedKmh, snapshot.rpm, snapshot.tripKm, snapshot.gearLabel, highBeam, headlightsOn, !engineRunning && snapshot.speedKmh < 0.5, snapshot.wiperThump, indicator, cruiseKmh)
     this.deckDisplay.update(dt, deckState)
     const jitter = reducedMotion ? 0 : Math.sin(snapshot.time * 81) * Math.min(0.01, snapshot.speedKmh / 100 * 0.008)
     this.wheelGroup.rotation.z = -snapshot.steeringVisual * (Math.PI / 180) + jitter

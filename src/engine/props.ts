@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { hash2 } from "@/sim/random"
 import type { RoadPath } from "@/sim/road"
 import { BILLBOARD_TEXTS, DHABA_NAMES } from "./content"
+import { buildInstances, extractNodesByPrefix, findNode, type InstancedPropSet } from "./gltfProps"
 
 interface Pose {
   x: number
@@ -110,6 +111,13 @@ export class RoadsideProps {
   private readonly dhabas: DhabaRecord[] = []
   private readonly tolls: TollRecord[] = []
   private readonly billboards: THREE.Group[] = []
+  private readonly glbSets = new Map<string, InstancedPropSet>()
+  private readonly glbFade = new Map<string, number>()
+  private glbTreeBudget = 0
+  private readonly catEyesWhite: THREE.InstancedMesh
+  private readonly catEyesAmber: THREE.InstancedMesh
+  private readonly wireMesh: THREE.InstancedMesh
+  private readonly barrierSlots = 96
   private lastPropBase = Number.NaN
 
   constructor(road: RoadPath) {
@@ -129,10 +137,27 @@ export class RoadsideProps {
     this.treeTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 2.7, 6), new THREE.MeshStandardMaterial({ color: 0x15100a, roughness: 0.9 }), 150)
     this.treeCrowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7, 0), new THREE.MeshStandardMaterial({ color: 0x071407, roughness: 0.95 }), 150)
     this.guardPosts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.72, 0.12), new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.38, metalness: 0.5 }), 320)
-    this.guardRails = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 0.2, 4.1), new THREE.MeshStandardMaterial({ color: 0x6f777c, roughness: 0.32, metalness: 0.65 }), 320)
+    const railShape = new THREE.Shape()
+    railShape.moveTo(-0.055, -0.14)
+    railShape.lineTo(0.055, -0.1)
+    railShape.lineTo(-0.055, -0.045)
+    railShape.lineTo(0.055, 0)
+    railShape.lineTo(-0.055, 0.045)
+    railShape.lineTo(0.055, 0.1)
+    railShape.lineTo(-0.055, 0.14)
+    railShape.lineTo(-0.055, -0.14)
+    const railGeometry = new THREE.ExtrudeGeometry(railShape, { depth: 4.1, bevelEnabled: false })
+    railGeometry.translate(0, 0, -2.05)
+    this.guardRails = new THREE.InstancedMesh(railGeometry, new THREE.MeshStandardMaterial({ color: 0x8f979c, roughness: 0.35, metalness: 0.7 }), 320)
     this.medianBushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.75, 0), new THREE.MeshStandardMaterial({ color: 0x0b220d, roughness: 0.95 }), 100)
-    for (const mesh of [this.poleMesh, this.armMesh, this.lampMesh, this.poolMesh, this.treeTrunks, this.treeCrowns, this.guardPosts, this.guardRails, this.medianBushes]) {
+    const catEyeGeometry = new THREE.BoxGeometry(0.12, 0.055, 0.18)
+    this.catEyesWhite = new THREE.InstancedMesh(catEyeGeometry, new THREE.MeshStandardMaterial({ color: 0xdde3df, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.28, metalness: 0.2 }), 160)
+    this.catEyesAmber = new THREE.InstancedMesh(catEyeGeometry, new THREE.MeshStandardMaterial({ color: 0xd99b28, emissive: 0xffb32d, emissiveIntensity: 0.16, roughness: 0.3, metalness: 0.2 }), 80)
+    this.wireMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 5), new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.55, metalness: 0.4 }), 48)
+    for (const mesh of [this.poleMesh, this.armMesh, this.lampMesh, this.poolMesh, this.treeTrunks, this.treeCrowns, this.guardPosts, this.guardRails, this.medianBushes, this.catEyesWhite, this.catEyesAmber, this.wireMesh]) {
       mesh.frustumCulled = false
+      mesh.castShadow = mesh !== this.poolMesh
+      mesh.receiveShadow = mesh !== this.poolMesh
       this.group.add(mesh)
     }
     for (let i = 0; i < 32; i += 1) this.lampPositions.push({ x: 0, y: -1000, z: 0, intensity: 900 })
@@ -238,7 +263,52 @@ export class RoadsideProps {
     return group
   }
 
-  update(playerS: number): void {
+  installGlbSet(id: string, scene: THREE.Group): void {
+    let instances: InstancedPropSet | null = null
+    if (id === "modular_electricity_poles") {
+      for (const preset of ["preset_01", "preset_02", "preset_03"]) {
+        const pole = findNode(scene, `${preset}_pole`)
+        const subset = extractNodesByPrefix(scene, preset)
+        const origin = pole ? new THREE.Vector3(pole.position.x, 0, 0) : new THREE.Vector3()
+        const set = buildInstances(subset, 8, origin)
+        this.glbSets.set(`${id}_${preset}`, set)
+        this.glbFade.set(`${id}_${preset}`, 0)
+        this.group.add(set.group)
+      }
+      return
+    }
+    const count = id.startsWith("island_tree") ? 10 : id === "street_lamp_02" ? 32 : id === "concrete_road_barrier_02" ? this.barrierSlots : id === "old_tyre" || id === "barrel_03" ? 24 : 80
+    instances = buildInstances(scene, count)
+    this.glbSets.set(id, instances)
+    this.glbFade.set(id, 0)
+    this.group.add(instances.group)
+  }
+
+  setGlbTreeBudget(count: number): void {
+    this.glbTreeBudget = Math.max(0, Math.min(10, Math.floor(count)))
+  }
+
+  private glbScale(id: string): number {
+    return Math.min(1, this.glbFade.get(id) ?? 0)
+  }
+
+  private updateGlbFades(dt: number, base: number): void {
+    let changed = false
+    for (const [id, fade] of this.glbFade) {
+      if (fade < 1) {
+        this.glbFade.set(id, Math.min(1, fade + dt / 0.6))
+        changed = true
+      }
+    }
+    if (!changed) return
+    this.updateStreetlights(base)
+    this.updateTrees(base)
+    this.updateBarriers(base)
+    this.updateGroundScatter(base)
+    this.updateUtilityPoles(base)
+  }
+
+  update(playerS: number, dt = 0): void {
     const base = Math.floor((playerS - 96) / 48) * 48
     if (this.lastPropBase !== base) {
       this.lastPropBase = base
@@ -246,10 +316,16 @@ export class RoadsideProps {
       this.updateTrees(base)
       this.updateGuardRails(base)
       this.updateMedianBushes(base)
+      this.updateCatEyes(base)
+      this.updateBarriers(base)
+      this.updateGroundScatter(base)
+      this.updateUtilityPoles(base)
     }
+    this.updateGlbFades(dt, base)
     this.updateDhabas(playerS)
     this.updateTolls(playerS)
     this.updateBillboards(playerS)
+    this.updateAccessories()
   }
 
   private setInstance(mesh: THREE.InstancedMesh, index: number, x: number, y: number, z: number, yaw: number, scale = 1): void {
@@ -261,11 +337,14 @@ export class RoadsideProps {
   }
 
   private updateStreetlights(base: number): void {
+    const lamps = this.glbSets.get("street_lamp_02")
+    const fade = this.glbScale("street_lamp_02")
     for (let i = 0; i < 32; i += 1) {
       const s = base + i * 48
       const pose = poseOnRoad(this.road, s, 6.75)
       this.setInstance(this.poleMesh, i, pose.x, pose.y + 4.25, pose.z, pose.yaw)
-      this.setInstance(this.armMesh, i, pose.x, pose.y + 8.05, pose.z, pose.yaw)
+      this.setInstance(this.armMesh, i, pose.x, pose.y + 8.05, pose.z, pose.yaw, Math.max(0.0001, 1 - fade))
+      lamps?.setInstance(i, pose.x, pose.y, pose.z, pose.yaw + Math.PI / 2, Math.max(0.0001, fade * 6.5))
       const rightX = -Math.sin(pose.yaw + Math.PI / 2)
       const rightZ = -Math.cos(pose.yaw + Math.PI / 2)
       for (let side = 0; side < 2; side += 1) {
@@ -273,7 +352,7 @@ export class RoadsideProps {
         const lampIndex = i * 2 + side
         const lx = pose.x + rightX * sign * 5.2
         const lz = pose.z + rightZ * sign * 5.2
-        this.setInstance(this.lampMesh, lampIndex, lx, pose.y + 7.9, lz, pose.yaw)
+        this.setInstance(this.lampMesh, lampIndex, lx, pose.y + 7.9, lz, pose.yaw, Math.max(0.0001, 1 - fade))
         this.setInstance(this.poolMesh, lampIndex, lx, pose.y + 0.045, lz, pose.yaw)
         const light = this.lampPositions[i]
         if (side === 0) {
@@ -288,6 +367,13 @@ export class RoadsideProps {
   }
 
   private updateTrees(base: number): void {
+    const treeOne = this.glbSets.get("island_tree_01")
+    const treeTwo = this.glbSets.get("island_tree_02")
+    const fadeOne = this.glbScale("island_tree_01")
+    const fadeTwo = this.glbScale("island_tree_02")
+    const budget = this.glbTreeBudget
+    let oneIndex = 0
+    let twoIndex = 0
     for (let i = 0; i < 150; i += 1) {
       const slot = Math.floor(base / 12) + i
       const s = slot * 12 + hash2(slot, 5) * 8
@@ -295,9 +381,21 @@ export class RoadsideProps {
       const distance = 13 + hash2(slot, 7) * 44
       const pose = poseOnRoad(this.road, s, side * distance)
       const scale = 0.7 + hash2(slot, 8) * 1.25
-      this.setInstance(this.treeTrunks, i, pose.x, pose.y + 1.2 * scale, pose.z, pose.yaw, scale)
-      this.setInstance(this.treeCrowns, i, pose.x, pose.y + (2.5 + hash2(slot, 9)) * scale, pose.z, pose.yaw, scale)
+      const hero = i < budget && distance < 28
+      const useOne = i % 2 === 0
+      const activeSet = useOne ? treeOne : treeTwo
+      const fade = useOne ? fadeOne : fadeTwo
+      const proceduralScale = hero && activeSet ? Math.max(0.0001, scale * (1 - fade)) : scale
+      this.setInstance(this.treeTrunks, i, pose.x, pose.y + 1.2 * scale, pose.z, pose.yaw, proceduralScale)
+      this.setInstance(this.treeCrowns, i, pose.x, pose.y + (2.5 + hash2(slot, 9)) * scale, pose.z, pose.yaw, proceduralScale)
+      if (hero && activeSet) {
+        const heroScale = (useOne ? 2.45 : 2.25) * Math.max(0.0001, fade)
+        if (useOne) activeSet.setInstance(oneIndex++, pose.x, pose.y, pose.z, hash2(slot, 17) * Math.PI * 2, heroScale)
+        else activeSet.setInstance(twoIndex++, pose.x, pose.y, pose.z, hash2(slot, 17) * Math.PI * 2, heroScale)
+      }
     }
+    if (treeOne) for (let i = oneIndex; i < treeOne.maxCount; i += 1) treeOne.setInstance(i, 0, -1000, 0, 0, 0.0001)
+    if (treeTwo) for (let i = twoIndex; i < treeTwo.maxCount; i += 1) treeTwo.setInstance(i, 0, -1000, 0, 0, 0.0001)
     this.treeTrunks.instanceMatrix.needsUpdate = true
     this.treeCrowns.instanceMatrix.needsUpdate = true
   }
@@ -325,6 +423,142 @@ export class RoadsideProps {
       this.setInstance(this.medianBushes, i, pose.x, pose.y + 0.35, pose.z, pose.yaw, 0.8 + hash2(slot, 16) * 0.7)
     }
     this.medianBushes.instanceMatrix.needsUpdate = true
+  }
+
+  private updateCatEyes(base: number): void {
+    for (let i = 0; i < 160; i += 1) {
+      const laneLine = i % 4
+      const slot = Math.floor(i / 4)
+      const s = base + slot * 12
+      const lateral = [-1.75, 1.75, 11.5, 15.1][laneLine]
+      const pose = poseOnRoad(this.road, s, lateral)
+      this.setInstance(this.catEyesWhite, i, pose.x, pose.y + 0.045, pose.z, pose.yaw, 1)
+    }
+    for (let i = 0; i < 80; i += 1) {
+      const s = base + i * 12 + 6
+      const pose = poseOnRoad(this.road, s, 5.28)
+      this.setInstance(this.catEyesAmber, i, pose.x, pose.y + 0.045, pose.z, pose.yaw, 1)
+    }
+    this.catEyesWhite.instanceMatrix.needsUpdate = true
+    this.catEyesAmber.instanceMatrix.needsUpdate = true
+  }
+
+  private updateBarriers(base: number): void {
+    const barriers = this.glbSets.get("concrete_road_barrier_02")
+    if (!barriers) return
+    const fade = this.glbScale("concrete_road_barrier_02")
+    for (let i = 0; i < this.barrierSlots; i += 1) {
+      const s = base + i * 1.62
+      const construction = Math.floor((s + 500) / 2600) !== Math.floor((base + 500) / 2600)
+      const lateral = construction && i > 52 && i < 68 ? -7.2 : 6.55
+      const pose = poseOnRoad(this.road, s, lateral)
+      barriers.setInstance(i, pose.x, pose.y, pose.z, pose.yaw + Math.PI / 2, Math.max(0.0001, fade * 1.75))
+    }
+  }
+
+  private updateGroundScatter(base: number): void {
+    const shrub = this.glbSets.get("shrub_sorrel_01")
+    const grass = this.glbSets.get("grass_medium_02")
+    const rock = this.glbSets.get("rock_09")
+    for (let i = 0; i < 80; i += 1) {
+      const slot = Math.floor(base / 11) + i
+      const s = slot * 11 + hash2(slot, 31) * 9
+      const side = hash2(slot, 32) < 0.62 ? -1 : 1
+      const median = hash2(slot, 33) < 0.24
+      const lateral = median ? 5.8 + hash2(slot, 34) * 1.1 : side * (9.2 + hash2(slot, 35) * 17)
+      const pose = poseOnRoad(this.road, s, lateral)
+      const yaw = hash2(slot, 36) * Math.PI * 2
+      shrub?.setInstance(i, pose.x, pose.y, pose.z, yaw, Math.max(0.0001, this.glbScale("shrub_sorrel_01") * (5 + hash2(slot, 37) * 7)))
+      grass?.setInstance(i, pose.x, pose.y, pose.z, yaw, Math.max(0.0001, this.glbScale("grass_medium_02") * (1.1 + hash2(slot, 38) * 1.6)))
+      rock?.setInstance(i, pose.x, pose.y, pose.z, yaw, Math.max(0.0001, this.glbScale("rock_09") * (7 + hash2(slot, 39) * 12)))
+    }
+  }
+
+  private setCylinderBetween(index: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
+    const dx = bx - ax
+    const dy = by - ay
+    const dz = bz - az
+    const length = Math.max(0.001, Math.hypot(dx, dy, dz))
+    this.dummy.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2)
+    this.dummy.scale.set(1, length, 1)
+    this.dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / length, dy / length, dz / length))
+    this.dummy.updateMatrix()
+    this.wireMesh.setMatrixAt(index, this.dummy.matrix)
+  }
+
+  private localPoint(group: THREE.Group, x: number, y: number, z: number): { x: number; y: number; z: number; yaw: number } {
+    const yaw = group.rotation.y
+    const cos = Math.cos(yaw)
+    const sin = Math.sin(yaw)
+    return {
+      x: group.position.x + x * cos + z * sin,
+      y: group.position.y + y,
+      z: group.position.z - x * sin + z * cos,
+      yaw,
+    }
+  }
+
+  private updateAccessories(): void {
+    const tyres = this.glbSets.get("old_tyre")
+    const barrels = this.glbSets.get("barrel_03")
+    if (!tyres && !barrels) return
+    let tyreIndex = 0
+    let barrelIndex = 0
+    const tyreFade = Math.max(0.0001, this.glbScale("old_tyre") * 1.7)
+    const barrelFade = Math.max(0.0001, this.glbScale("barrel_03"))
+    const addCluster = (group: THREE.Group) => {
+      for (let i = 0; i < 3; i += 1) {
+        const point = this.localPoint(group, -6.3 + i * 0.62, 0.14 + (i === 1 ? 0.16 : 0), 4.7)
+        tyres?.setInstance(tyreIndex++, point.x, point.y, point.z, point.yaw + i * 0.35, tyreFade)
+      }
+      for (let i = 0; i < 3; i += 1) {
+        const point = this.localPoint(group, 5.4 + i * 0.72, 0, 4.4 + (i % 2) * 0.42)
+        barrels?.setInstance(barrelIndex++, point.x, point.y, point.z, point.yaw + i, barrelFade)
+      }
+    }
+    for (const dhaba of this.dhabas) addCluster(dhaba.group)
+    for (const toll of this.tolls) addCluster(toll.group)
+    if (tyres) for (let i = tyreIndex; i < tyres.maxCount; i += 1) tyres.setInstance(i, 0, -1000, 0, 0, 0.0001)
+    if (barrels) for (let i = barrelIndex; i < barrels.maxCount; i += 1) barrels.setInstance(i, 0, -1000, 0, 0, 0.0001)
+  }
+
+  private updateUtilityPoles(base: number): void {
+    const one = this.glbSets.get("modular_electricity_poles_preset_01")
+    const two = this.glbSets.get("modular_electricity_poles_preset_02")
+    const three = this.glbSets.get("modular_electricity_poles_preset_03")
+    if (!one || !two || !three) return
+    const positions: Array<{ x: number; y: number; z: number }> = []
+    for (let i = 0; i < 8; i += 1) {
+      const slot = Math.floor(base / 150) + i
+      const s = slot * 150 + 35
+      const pose = poseOnRoad(this.road, s, -13.8)
+      positions.push({ x: pose.x, y: pose.y, z: pose.z })
+      const variant = slot % 6 === 0 ? one : slot % 2 === 0 ? two : three
+      const id = slot % 6 === 0 ? "modular_electricity_poles_preset_01" : slot % 2 === 0 ? "modular_electricity_poles_preset_02" : "modular_electricity_poles_preset_03"
+      variant.setInstance(i, pose.x, pose.y, pose.z, pose.yaw + Math.PI / 2, Math.max(0.0001, this.glbScale(id) * 1.35))
+      for (const other of [one, two, three]) {
+        if (other !== variant) other.setInstance(i, 0, -1000, 0, 0, 0.0001)
+      }
+    }
+    let wireIndex = 0
+    for (let i = 0; i < positions.length - 1; i += 1) {
+      for (let wire = 0; wire < 3; wire += 1) {
+        const offset = (wire - 1) * 0.52
+        const a = positions[i]
+        const b = positions[i + 1]
+        const ax = a.x + offset
+        const bx = b.x + offset
+        const ay = a.y + 7.6
+        const by = b.y + 7.6
+        const mx = (ax + bx) / 2
+        const my = (ay + by) / 2 - 0.75
+        const mz = (a.z + b.z) / 2
+        this.setCylinderBetween(wireIndex++, ax, ay, a.z, mx, my, mz)
+        this.setCylinderBetween(wireIndex++, mx, my, mz, bx, by, b.z)
+      }
+    }
+    while (wireIndex < 48) this.setCylinderBetween(wireIndex++, 0, -1000, 0, 0, -1000, 0.001)
+    this.wireMesh.instanceMatrix.needsUpdate = true
   }
 
   private updateDhabas(playerS: number): void {

@@ -10,6 +10,7 @@ export interface InputState {
   shiftDown: boolean
   rainOn: boolean
   wipersOn: boolean
+  cruiseTarget: number
 }
 
 export function neutralInput(): InputState {
@@ -19,12 +20,13 @@ export function neutralInput(): InputState {
     steerLeft: false,
     steerRight: false,
     horn: false,
-    laneAssist: true,
+    laneAssist: false,
     manual: false,
     shiftUp: false,
     shiftDown: false,
     rainOn: false,
     wipersOn: false,
+    cruiseTarget: 0,
   }
 }
 
@@ -35,6 +37,8 @@ export const KEY_MAP = {
   Space: "brake",
   ArrowLeft: "steerLeft",
   ArrowRight: "steerRight",
+  KeyA: "steerLeft",
+  KeyD: "steerRight",
   KeyH: "horn",
 } as const
 

@@ -210,6 +210,41 @@ export class SfxBank {
     }
   }
 
+  indicatorTick(on: boolean): void {
+    const at = this.context.currentTime
+    const osc = this.context.createOscillator()
+    osc.type = "square"
+    osc.frequency.value = on ? 1800 : 1420
+    const gain = this.context.createGain()
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.exponentialRampToValueAtTime(0.035, at + 0.002)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.012)
+    const filter = this.context.createBiquadFilter()
+    filter.type = "bandpass"
+    filter.frequency.value = osc.frequency.value
+    filter.Q.value = 6
+    osc.connect(filter)
+    filter.connect(gain)
+    gain.connect(this.destination)
+    osc.start(at)
+    osc.stop(at + 0.016)
+  }
+
+  shiftThunk(): void {
+    const at = this.context.currentTime
+    const osc = this.context.createOscillator()
+    osc.type = "sine"
+    osc.frequency.setValueAtTime(115, at)
+    osc.frequency.exponentialRampToValueAtTime(58, at + 0.09)
+    const gain = this.context.createGain()
+    gain.gain.setValueAtTime(0.08, at)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.11)
+    osc.connect(gain)
+    gain.connect(this.destination)
+    osc.start(at)
+    osc.stop(at + 0.12)
+  }
+
   airBrake(): void {
     this.airBrakeCount += 1
     const at = this.context.currentTime

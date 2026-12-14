@@ -33,7 +33,7 @@ export function App() {
 
   return (
     <main className="app-shell">
-      <canvas ref={canvasRef} className="game-canvas" aria-label="Driver's view of a night highway" role="img" />
+      <canvas ref={canvasRef} className="game-canvas" aria-label="Driver's view of an Indian highway" role="img" />
       {services ? <LoadedApp services={services} /> : null}
     </main>
   )

@@ -14,6 +14,13 @@ export interface TrafficVehicle {
   width: number
   seed: number
   contactPrimed: boolean
+  baseSpeed: number
+  braking: boolean
+  indicator: -1 | 0 | 1
+  targetLane: number
+  laneChangeState: "none" | "signalling" | "moving"
+  laneChangeTimer: number
+  previousSpeed: number
 }
 
 export interface TrafficEvent {
@@ -74,6 +81,13 @@ export class TrafficSystem {
       width: 2.2,
       seed: slot,
       contactPrimed: true,
+      baseSpeed: 0,
+      braking: false,
+      indicator: 0,
+      targetLane: 0,
+      laneChangeState: "none",
+      laneChangeTimer: 0,
+      previousSpeed: 0,
     }
   }
 
@@ -99,6 +113,13 @@ export class TrafficSystem {
     vehicle.x = laneCentre(openingTrafficLane) + (r3 - 0.5) * 0.45
     vehicle.s = s
     vehicle.speed = speedFor(kind, r3)
+    vehicle.baseSpeed = vehicle.speed
+    vehicle.braking = false
+    vehicle.indicator = 0
+    vehicle.targetLane = openingTrafficLane
+    vehicle.laneChangeState = "none"
+    vehicle.laneChangeTimer = 0
+    vehicle.previousSpeed = vehicle.speed
     vehicle.length = kind === "car" ? 4.4 : kind === "bus" ? 11 : 12.5
     vehicle.width = kind === "car" ? 1.9 : 2.55
     vehicle.seed = this.spawnCounter + salt
@@ -116,6 +137,13 @@ export class TrafficSystem {
     vehicle.x = 11.25 + vehicle.lane * LANE_WIDTH + (r1 - 0.5) * 0.5
     vehicle.s = s
     vehicle.speed = speedFor(kind, r2)
+    vehicle.baseSpeed = vehicle.speed
+    vehicle.braking = false
+    vehicle.indicator = 0
+    vehicle.targetLane = vehicle.lane
+    vehicle.laneChangeState = "none"
+    vehicle.laneChangeTimer = 0
+    vehicle.previousSpeed = vehicle.speed
     vehicle.length = kind === "car" ? 4.4 : 11.5
     vehicle.width = kind === "car" ? 1.9 : 2.55
     vehicle.seed = this.spawnCounter + salt
@@ -123,11 +151,87 @@ export class TrafficSystem {
     this.spawnCounter += 1
   }
 
+  private leaderFor(candidate: TrafficVehicle): TrafficVehicle | null {
+    let leader: TrafficVehicle | null = null
+    let bestGap = Number.POSITIVE_INFINITY
+    for (const other of this.sameDirection) {
+      if (other === candidate || !other.active) continue
+      const gap = other.s - candidate.s
+      if (gap <= 0 || gap > 55 || Math.abs(other.x - candidate.x) > 2.1 || gap >= bestGap) continue
+      leader = other
+      bestGap = gap
+    }
+    return leader
+  }
+
+  private laneIsClear(vehicle: TrafficVehicle, lane: number): boolean {
+    const centre = laneCentre(lane)
+    for (const other of this.sameDirection) {
+      if (other === vehicle || !other.active) continue
+      if (Math.abs(other.x - centre) < 2.2 && Math.abs(other.s - vehicle.s) < 26) return false
+    }
+    return true
+  }
+
+  private updateLaneChange(vehicle: TrafficVehicle, dt: number, leader: TrafficVehicle | null): void {
+    if (vehicle.laneChangeState === "none") {
+      const centre = laneCentre(vehicle.lane)
+      vehicle.x += Math.max(-dt * 0.8, Math.min(dt * 0.8, centre - vehicle.x))
+      if (leader && vehicle.baseSpeed > leader.baseSpeed + 1.5 && leader.s - vehicle.s < 32) {
+        const direction = vehicle.lane < 2 ? 1 : -1
+        const targetLane = vehicle.lane + direction
+        if (targetLane >= 0 && targetLane <= 2 && this.laneIsClear(vehicle, targetLane)) {
+          vehicle.targetLane = targetLane
+          vehicle.indicator = direction as -1 | 1
+          vehicle.laneChangeState = "signalling"
+          vehicle.laneChangeTimer = 0
+        }
+      }
+      return
+    }
+    vehicle.laneChangeTimer += dt
+    if (vehicle.laneChangeState === "signalling") {
+      if (vehicle.laneChangeTimer >= 1.5) {
+        vehicle.laneChangeState = "moving"
+        vehicle.laneChangeTimer = 0
+      }
+      return
+    }
+    const target = laneCentre(vehicle.targetLane)
+    const lateralRate = LANE_WIDTH / 2
+    vehicle.x += Math.max(-lateralRate * dt, Math.min(lateralRate * dt, target - vehicle.x))
+    if (Math.abs(vehicle.x - target) < 0.04 && vehicle.laneChangeTimer >= 2) {
+      vehicle.x = target
+      vehicle.lane = vehicle.targetLane
+      vehicle.indicator = 0
+      vehicle.laneChangeState = "none"
+      vehicle.laneChangeTimer = 0
+    }
+  }
+
   step(dt: number, playerS: number, playerX: number, playerSpeed: number): number {
     this.events.length = 0
     let cappedSpeed = playerSpeed
 
     for (const vehicle of this.sameDirection) {
+      const contactSpeed = vehicle.speed
+      const leader = this.leaderFor(vehicle)
+      let desiredSpeed = vehicle.baseSpeed
+      if (leader) {
+        const gap = leader.s - vehicle.s - leader.length * 0.5
+        if (gap < 34) desiredSpeed = Math.min(desiredSpeed, Math.max(0, leader.speed - (34 - gap) * 0.08))
+      }
+      const playerGap = vehicle.s - playerS
+      const playerLateral = Math.abs(vehicle.x - playerX)
+      if (playerLateral < 1.6 && playerGap > -1.5 && playerGap < vehicle.length * 0.55 && playerSpeed > contactSpeed) {
+        desiredSpeed = Math.min(desiredSpeed, contactSpeed)
+      }
+      const speedDelta = desiredSpeed - vehicle.speed
+      const accelerationLimit = speedDelta < 0 ? 2.4 : 0.75
+      vehicle.speed += Math.max(-accelerationLimit * dt, Math.min(accelerationLimit * dt, speedDelta))
+      vehicle.braking = dt > 0 && (vehicle.speed - vehicle.previousSpeed) / dt < -0.8
+      vehicle.previousSpeed = vehicle.speed
+      this.updateLaneChange(vehicle, dt, leader)
       vehicle.s += vehicle.speed * dt
       const relative = vehicle.s - playerS
       if (relative < -220 || relative > 540) {
@@ -137,9 +241,9 @@ export class TrafficSystem {
       const gap = vehicle.s - playerS
       const lateral = Math.abs(vehicle.x - playerX)
       if (vehicle.active && lateral < 1.6 && gap > -1.5 && gap < vehicle.length * 0.55 && playerSpeed > vehicle.speed) {
-        cappedSpeed = Math.min(cappedSpeed, vehicle.speed)
+        cappedSpeed = Math.min(cappedSpeed, contactSpeed)
         if (vehicle.contactPrimed) {
-          this.events.push({ type: "contact", side: vehicle.x > playerX ? 1 : -1, speed: playerSpeed - vehicle.speed })
+          this.events.push({ type: "contact", side: vehicle.x > playerX ? 1 : -1, speed: playerSpeed - contactSpeed })
           vehicle.contactPrimed = false
         }
       } else if (gap > vehicle.length || lateral > 2.4) {

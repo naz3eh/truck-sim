@@ -44,6 +44,10 @@ export class CameraController {
     this.targetPitch = clamp(this.targetPitch - deltaY * 0.0022, -Math.PI / 9, Math.PI / 9)
   }
 
+  rigYaw(): number {
+    return this.rig.rotation.y
+  }
+
   update(dt: number, snapshot: WorldSnapshot, visualS: number): void {
     if (!this.dragging) {
       this.targetYaw += (0 - this.targetYaw) * Math.min(1, dt / 0.6)
@@ -57,7 +61,7 @@ export class CameraController {
     const normalZ = sample.tangentX
     this.rig.position.set(normalX * snapshot.x, snapshot.bumpVertical, normalZ * snapshot.x)
     const baseYaw = Math.atan2(-sample.tangentX, -sample.tangentZ)
-    this.rig.rotation.set(0, baseYaw + snapshot.psi, sample.banking * 0.35)
+    this.rig.rotation.set(0, baseYaw - snapshot.psi, sample.banking * 0.35)
 
     if (this.reducedMotion) this.shakeAmplitude = 0
     else this.shakeAmplitude = Math.min(0.015, Math.abs(snapshot.acceleration) * 0.002 + Math.abs(snapshot.lateralAcceleration) * 0.001 + (snapshot.contactPulse ? 0.012 : 0) + (snapshot.scraping ? 0.009 : 0))

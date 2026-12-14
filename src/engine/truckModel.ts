@@ -1,9 +1,13 @@
 import * as THREE from "three"
-import { REAR_GATE_TEXTS } from "./content"
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { REAR_GATE_TEXTS, SIGN_DESTINATIONS } from "./content"
 
 export type TruckRole = "slowTruck" | "fastTruck" | "player" | "car" | "bus"
 
 const rearTextureCache = new Map<string, THREE.CanvasTexture>()
+const liveryTextureCache = new Map<number, THREE.CanvasTexture>()
+const busTextureCache = new Map<number, THREE.CanvasTexture>()
 
 function makeRearGateTexture(text: string): THREE.CanvasTexture {
   const cached = rearTextureCache.get(text)
@@ -37,7 +41,7 @@ function makeRearGateTexture(text: string): THREE.CanvasTexture {
     ctx.lineWidth = 10
     ctx.strokeRect(30, 82, 964, 340)
     ctx.fillStyle = "#f2e7c9"
-    ctx.font = '700 82px "Geist Variable", sans-serif'
+    ctx.font = 'italic 800 82px "Barlow Condensed", "Geist Variable", sans-serif'
     ctx.textAlign = "center"
     const words = text.split(" ")
     if (words.length > 2) {
@@ -61,76 +65,426 @@ function makeRearGateTexture(text: string): THREE.CanvasTexture {
   return texture
 }
 
-function material(color: number, roughness = 0.62): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.08 })
+export function makeLiveryTexture(variant: number): THREE.CanvasTexture {
+  const cached = liveryTextureCache.get(variant)
+  if (cached) return cached
+  const canvas = document.createElement("canvas")
+  canvas.width = 1024
+  canvas.height = 512
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    const bases = ["#2f6f55", "#7d392f", "#53613a", "#355b78", "#7a5527", "#4d6c68"]
+    ctx.fillStyle = bases[variant % bases.length]
+    ctx.fillRect(0, 0, 1024, 512)
+    ctx.fillStyle = "#e9d68a"
+    ctx.fillRect(0, 342, 1024, 76)
+    ctx.fillStyle = "#bd342e"
+    ctx.fillRect(0, 356, 1024, 24)
+    ctx.fillStyle = "#1f7b78"
+    for (let x = 0; x < 1024; x += 64) {
+      ctx.beginPath()
+      ctx.moveTo(x, 356)
+      ctx.lineTo(x + 32, 330)
+      ctx.lineTo(x + 64, 356)
+      ctx.lineTo(x + 32, 382)
+      ctx.closePath()
+      ctx.fill()
+    }
+    ctx.fillStyle = "#e8dfbd"
+    for (let x = 20; x < 1024; x += 92) {
+      ctx.beginPath()
+      ctx.arc(x, 438, 18, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = "#d94f37"
+      ctx.beginPath()
+      ctx.arc(x, 438, 8, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = "#e8dfbd"
+    }
+    ctx.strokeStyle = "#f0c24d"
+    ctx.lineWidth = 12
+    ctx.beginPath()
+    for (let x = 0; x <= 1024; x += 64) {
+      const y = 62 + (x % 128 === 0 ? 0 : 24)
+      if (x === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.stroke()
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
+  liveryTextureCache.set(variant, texture)
+  return texture
+}
+
+function makeBusTexture(variant: number): THREE.CanvasTexture {
+  const cached = busTextureCache.get(variant)
+  if (cached) return cached
+  const canvas = document.createElement("canvas")
+  canvas.width = 1024
+  canvas.height = 256
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    const accents = ["#b13a2e", "#266a9e", "#c58b26"]
+    ctx.fillStyle = "#e5d9b7"
+    ctx.fillRect(0, 0, 1024, 256)
+    ctx.fillStyle = accents[variant % accents.length]
+    ctx.fillRect(0, 132, 1024, 72)
+    ctx.fillRect(0, 224, 1024, 18)
+    ctx.fillStyle = "rgba(30,38,48,0.9)"
+    for (let x = 70; x < 950; x += 142) ctx.fillRect(x, 44, 104, 66)
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
+  busTextureCache.set(variant, texture)
+  return texture
+}
+
+function standard(color: number, roughness = 0.62, metalness = 0.08): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness })
+}
+
+function physicalPaint(color: number): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.05, clearcoat: 0.6, clearcoatRoughness: 0.22 })
+}
+
+function glassMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({ color: 0x182838, roughness: 0.08, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.08, transparent: true, opacity: 0.82 })
+}
+
+function transformed(geometry: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1): THREE.BufferGeometry {
+  const copy = geometry.clone()
+  copy.scale(sx, sy, sz)
+  copy.rotateX(rx)
+  copy.rotateY(ry)
+  copy.rotateZ(rz)
+  copy.translate(x, y, z)
+  return copy
+}
+
+function makeWheelGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  const tyre = new THREE.CylinderGeometry(0.5, 0.5, 0.34, 24, 1)
+  parts.push(transformed(tyre, 0, 0, 0, 0, 0, Math.PI / 2))
+  const rim = new THREE.CylinderGeometry(0.27, 0.27, 0.37, 16, 1)
+  parts.push(transformed(rim, 0, 0, 0, 0, 0, Math.PI / 2))
+  const hub = new THREE.CylinderGeometry(0.1, 0.1, 0.4, 12, 1)
+  parts.push(transformed(hub, 0, 0, 0, 0, 0, Math.PI / 2))
+  const lug = new THREE.CylinderGeometry(0.026, 0.026, 0.42, 6, 1)
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (i / 8) * Math.PI * 2
+    parts.push(transformed(lug, 0, Math.cos(angle) * 0.16, Math.sin(angle) * 0.16, 0, 0, Math.PI / 2))
+  }
+  const tread = new THREE.BoxGeometry(0.38, 0.035, 0.1)
+  for (let i = 0; i < 20; i += 1) {
+    const angle = (i / 20) * Math.PI * 2
+    parts.push(transformed(tread, 0, Math.cos(angle) * 0.5, Math.sin(angle) * 0.5, angle, 0, 0))
+  }
+  const merged = mergeGeometries(parts, false)
+  for (const part of parts) part.dispose()
+  tyre.dispose()
+  rim.dispose()
+  hub.dispose()
+  lug.dispose()
+  tread.dispose()
+  return merged
 }
 
 const shared = {
-  tyre: material(0x070707, 0.9),
-  metal: material(0x20242a, 0.5),
-  glass: new THREE.MeshStandardMaterial({ color: 0x101923, roughness: 0.25, metalness: 0.2 }),
-  headlight: new THREE.MeshStandardMaterial({ color: 0xfff0c7, emissive: 0xffe5aa, emissiveIntensity: 1.8 }),
-  tail: new THREE.MeshStandardMaterial({ color: 0xaa1010, emissive: 0xff1616, emissiveIntensity: 1.5 }),
+  wheelGeometry: makeWheelGeometry(),
+  tyreMaterial: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.88, metalness: 0.02 }),
+  chrome: new THREE.MeshStandardMaterial({ color: 0xb9c0c4, roughness: 0.15, metalness: 1 }),
+  darkMetal: new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.38, metalness: 0.72 }),
   shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false }),
-  wheelGeometry: new THREE.CylinderGeometry(0.48, 0.48, 0.34, 14),
   shadowGeometry: new THREE.PlaneGeometry(3.4, 10.5),
+  lampGlowTexture: makeLampGlowTexture(),
 }
 
-function addWheel(group: THREE.Group, x: number, z: number): void {
-  const wheel = new THREE.Mesh(shared.wheelGeometry, shared.tyre)
-  wheel.rotation.z = Math.PI / 2
-  wheel.position.set(x, 0.48, z)
-  group.add(wheel)
+function makeLampGlowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas")
+  canvas.width = 64
+  canvas.height = 64
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    const gradient = ctx.createRadialGradient(32, 32, 2, 32, 32, 32)
+    gradient.addColorStop(0, "rgba(255,255,255,0.85)")
+    gradient.addColorStop(0.4, "rgba(255,220,140,0.24)")
+    gradient.addColorStop(1, "rgba(255,220,140,0)")
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, 64, 64)
+  }
+  return new THREE.CanvasTexture(canvas)
+}
+
+interface LampSet {
+  headlights: THREE.Mesh[]
+  tails: THREE.Mesh[]
+  brakes: THREE.Mesh[]
+  indicatorsLeft: THREE.Mesh[]
+  indicatorsRight: THREE.Mesh[]
+  glows: THREE.Mesh[]
+}
+
+function lampMaterial(color: number, emissive: number): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: 0.15, roughness: 0.2, metalness: 0.05 })
+}
+
+function addLamp(group: THREE.Group, lamps: LampSet, kind: "head" | "tail" | "brake" | "indicatorLeft" | "indicatorRight", x: number, y: number, z: number, width = 0.22, height = 0.15): void {
+  const color = kind === "head" ? 0xfff0c7 : kind === "indicatorLeft" || kind === "indicatorRight" ? 0xff9f1c : 0xaa1010
+  const emissive = kind === "head" ? 0xffe5aa : kind === "indicatorLeft" || kind === "indicatorRight" ? 0xff9f1c : 0xff1616
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.06), lampMaterial(color, emissive))
+  lamp.position.set(x, y, z)
+  group.add(lamp)
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(width * 3.2, height * 3.2),
+    new THREE.MeshBasicMaterial({ map: shared.lampGlowTexture, color: emissive, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
+  )
+  glow.position.set(x, y, z + (z < 0 ? -0.04 : 0.04))
+  if (z < 0) glow.rotation.y = Math.PI
+  group.add(glow)
+  lamps.glows.push(glow)
+  if (kind === "head") lamps.headlights.push(lamp)
+  else if (kind === "tail") lamps.tails.push(lamp)
+  else if (kind === "brake") lamps.brakes.push(lamp)
+  else if (kind === "indicatorLeft") lamps.indicatorsLeft.push(lamp)
+  else lamps.indicatorsRight.push(lamp)
+}
+
+function addWheel(group: THREE.Group, wheels: Array<{ pivot: THREE.Group; radius: number; front: boolean }>, x: number, z: number, front: boolean, radius = 0.5): void {
+  const pivot = new THREE.Group()
+  pivot.position.set(x, radius, z)
+  const mesh = new THREE.Mesh(shared.wheelGeometry, shared.tyreMaterial)
+  mesh.castShadow = true
+  pivot.add(mesh)
+  group.add(pivot)
+  wheels.push({ pivot, radius, front })
+}
+
+function rounded(width: number, height: number, depth: number, radius: number, material: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(width, height, depth, 3, radius), material)
+  mesh.position.set(x, y, z)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  return mesh
+}
+
+function addChromeParts(group: THREE.Group, parts: THREE.BufferGeometry[]): void {
+  if (parts.length === 0) return
+  const merged = mergeGeometries(parts, false)
+  const mesh = new THREE.Mesh(merged, shared.chrome)
+  mesh.castShadow = true
+  group.add(mesh)
+  for (const part of parts) part.dispose()
+}
+
+function buildCar(group: THREE.Group, variant: number, wheels: Array<{ pivot: THREE.Group; radius: number; front: boolean }>, lamps: LampSet): void {
+  const colors = [0xd9d9d5, 0xaeb4b8, 0x9e2f2f, 0x244f86, 0x111318, 0xb9a982]
+  const paint = physicalPaint(colors[variant % colors.length])
+  const shape = new THREE.Shape()
+  shape.moveTo(-2.05, 0.38)
+  shape.lineTo(1.85, 0.38)
+  shape.lineTo(2.05, 0.72)
+  shape.lineTo(1.42, 0.88)
+  shape.lineTo(0.58, 1.34)
+  shape.lineTo(-0.7, 1.32)
+  shape.lineTo(-1.55, 0.9)
+  shape.lineTo(-2.05, 0.72)
+  shape.closePath()
+  const bodyGeometry = new THREE.ExtrudeGeometry(shape, { depth: 1.72, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2 })
+  bodyGeometry.rotateY(Math.PI / 2)
+  bodyGeometry.translate(-0.86, 0, 0)
+  const body = new THREE.Mesh(bodyGeometry, paint)
+  body.castShadow = true
+  body.receiveShadow = true
+  group.add(body)
+  const glass = glassMaterial()
+  const windows = rounded(1.55, 0.46, 1.55, 0.08, glass, 0, 1.1, -0.1)
+  windows.scale.z = 0.75
+  group.add(windows)
+  const mirrorGeometry = new THREE.BoxGeometry(0.08, 0.12, 0.2)
+  for (const x of [-0.95, 0.95]) {
+    const mirror = new THREE.Mesh(mirrorGeometry, shared.darkMetal)
+    mirror.position.set(x, 1.05, -0.85)
+    group.add(mirror)
+  }
+  for (const x of [-0.78, 0.78]) {
+    addWheel(group, wheels, x, -1.35, true, 0.34)
+    addWheel(group, wheels, x, 1.35, false, 0.34)
+    addLamp(group, lamps, "head", x * 0.72, 0.72, -2.02, 0.28, 0.14)
+    addLamp(group, lamps, "tail", x * 0.72, 0.72, 1.96, 0.24, 0.13)
+    addLamp(group, lamps, "brake", x * 0.55, 0.86, 1.97, 0.18, 0.1)
+    addLamp(group, lamps, x < 0 ? "indicatorLeft" : "indicatorRight", x * 0.88, 0.72, -2.03, 0.12, 0.09)
+    addLamp(group, lamps, x < 0 ? "indicatorLeft" : "indicatorRight", x * 0.88, 0.72, 1.98, 0.12, 0.09)
+  }
+}
+
+function buildBus(group: THREE.Group, variant: number, wheels: Array<{ pivot: THREE.Group; radius: number; front: boolean }>, lamps: LampSet): void {
+  const texture = makeBusTexture(variant)
+  const sideMaterial = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.46, metalness: 0.03 })
+  const body = rounded(2.55, 2.35, 10.8, 0.16, sideMaterial, 0, 1.55, 0)
+  group.add(body)
+  const glass = glassMaterial()
+  const windshield = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 0.92), glass)
+  windshield.position.set(0, 1.95, -5.43)
+  windshield.rotation.y = Math.PI
+  group.add(windshield)
+  const destinationText = SIGN_DESTINATIONS[variant % SIGN_DESTINATIONS.length].english
+  const canvas = document.createElement("canvas")
+  canvas.width = 512
+  canvas.height = 96
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    ctx.fillStyle = "#111318"
+    ctx.fillRect(0, 0, 512, 96)
+    ctx.fillStyle = "#f4c34f"
+    ctx.font = 'italic 800 52px "Barlow Condensed", "Geist Variable", sans-serif'
+    ctx.textAlign = "center"
+    ctx.fillText(destinationText, 256, 62)
+  }
+  const destinationTexture = new THREE.CanvasTexture(canvas)
+  destinationTexture.colorSpace = THREE.SRGBColorSpace
+  const destination = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.32), new THREE.MeshStandardMaterial({ map: destinationTexture, emissive: 0xffffff, emissiveMap: destinationTexture, emissiveIntensity: 0.35 }))
+  destination.position.set(0, 2.55, -5.46)
+  destination.rotation.y = Math.PI
+  group.add(destination)
+  const rackParts = [
+    transformed(new THREE.BoxGeometry(2.1, 0.08, 8.2), 0, 2.86, 0.2),
+    transformed(new THREE.BoxGeometry(0.08, 0.18, 8.2), -1.0, 2.93, 0.2),
+    transformed(new THREE.BoxGeometry(0.08, 0.18, 8.2), 1.0, 2.93, 0.2),
+  ]
+  addChromeParts(group, rackParts)
+  const mirrorGeometry = new THREE.BoxGeometry(0.1, 0.28, 0.16)
+  for (const x of [-1.38, 1.38]) {
+    const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.42), shared.darkMetal)
+    stalk.position.set(x * 0.93, 2.0, -5.15)
+    const mirror = new THREE.Mesh(mirrorGeometry, shared.darkMetal)
+    mirror.position.set(x, 1.95, -5.38)
+    group.add(stalk, mirror)
+    addWheel(group, wheels, x * 0.78, -3.55, true, 0.48)
+    addWheel(group, wheels, x * 0.78, 3.3, false, 0.48)
+    addLamp(group, lamps, "head", x * 0.58, 0.92, -5.46, 0.3, 0.18)
+    addLamp(group, lamps, "tail", x * 0.58, 1.0, 5.43, 0.24, 0.18)
+    addLamp(group, lamps, "brake", x * 0.42, 1.28, 5.44, 0.18, 0.14)
+    addLamp(group, lamps, x < 0 ? "indicatorLeft" : "indicatorRight", x * 0.76, 0.92, -5.47, 0.12, 0.1)
+    addLamp(group, lamps, x < 0 ? "indicatorLeft" : "indicatorRight", x * 0.76, 0.92, 5.44, 0.12, 0.1)
+  }
+}
+
+function buildCargoTruck(group: THREE.Group, role: TruckRole, variant: number, wheels: Array<{ pivot: THREE.Group; radius: number; front: boolean }>, lamps: LampSet): void {
+  const cabColors = role === "player" ? [0xc85335] : [0xc84432, 0x24788a, 0xd4a128, 0x3f8a76, 0x7d3f9b, 0xdad5c8]
+  const paint = physicalPaint(cabColors[variant % cabColors.length])
+  const cab = rounded(2.58, 2.3, 2.28, 0.13, paint, 0, 1.62, -4.35)
+  group.add(cab)
+  const glass = glassMaterial()
+  const windshield = new THREE.Mesh(new THREE.PlaneGeometry(2.08, 0.82), glass)
+  windshield.position.set(0, 2.02, -5.51)
+  windshield.rotation.y = Math.PI
+  windshield.rotation.x = -0.08
+  group.add(windshield)
+  const livery = makeLiveryTexture(variant)
+  const cargoMaterial = new THREE.MeshStandardMaterial({ map: livery, roughness: 0.62, metalness: 0.02 })
+  const cargo = rounded(2.82, 2.62, 7.15, 0.09, cargoMaterial, 0, 1.9, 0.65)
+  group.add(cargo)
+  const tarp = rounded(2.86, 0.3, 7.22, 0.08, standard(0x776e45, 0.9), 0, 3.35, 0.65)
+  group.add(tarp)
+  const rearText = REAR_GATE_TEXTS[variant % REAR_GATE_TEXTS.length]
+  const rearTexture = makeRearGateTexture(rearText)
+  const rear = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.55, 1.25),
+    new THREE.MeshStandardMaterial({ map: rearTexture, roughness: 0.72, emissive: 0xffffff, emissiveMap: rearTexture, emissiveIntensity: 0.04 })
+  )
+  rear.position.set(0, 1.65, 4.27)
+  group.add(rear)
+
+  const chromeParts = [
+    transformed(new THREE.BoxGeometry(2.65, 0.22, 0.18), 0, 0.58, -5.55),
+    transformed(new THREE.BoxGeometry(1.25, 0.55, 0.1), 0, 1.18, -5.57),
+    transformed(new THREE.CylinderGeometry(0.09, 0.09, 2.1, 10), -1.18, 2.1, -3.5),
+    transformed(new THREE.CylinderGeometry(0.34, 0.34, 1.2, 16), -1.28, 0.78, -2.25, Math.PI / 2),
+    transformed(new THREE.BoxGeometry(0.55, 0.08, 0.34), -1.28, 0.42, -3.3),
+    transformed(new THREE.BoxGeometry(0.55, 0.08, 0.34), 1.28, 0.42, -3.3),
+  ]
+  for (let i = 0; i < 5; i += 1) chromeParts.push(transformed(new THREE.BoxGeometry(1.05, 0.035, 0.04), 0, 0.99 + i * 0.09, -5.63))
+  addChromeParts(group, chromeParts)
+
+  const flapMaterial = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.86 })
+  for (const x of [-1.08, 1.08]) {
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.04), flapMaterial)
+    flap.position.set(x, 0.38, 3.85)
+    group.add(flap)
+    for (let i = 0; i < 5; i += 1) {
+      const tassel = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.22, 0.025), shared.darkMetal)
+      tassel.position.set(x - 0.18 + i * 0.09, 0.08, 3.86)
+      group.add(tassel)
+    }
+    addWheel(group, wheels, x, -4.45, true)
+    addWheel(group, wheels, x, -1.1, false)
+    addWheel(group, wheels, x, 2.6, false)
+    addLamp(group, lamps, "head", x * 0.72, 0.98, -5.6, 0.3, 0.18)
+    addLamp(group, lamps, "tail", x * 0.72, 1.02, 4.31, 0.24, 0.18)
+    addLamp(group, lamps, "brake", x * 0.52, 1.34, 4.32, 0.18, 0.14)
+    addLamp(group, lamps, x < 0 ? "indicatorLeft" : "indicatorRight", x * 0.9, 0.98, -5.61, 0.13, 0.1)
+    addLamp(group, lamps, x < 0 ? "indicatorLeft" : "indicatorRight", x * 0.9, 1.02, 4.32, 0.13, 0.1)
+  }
 }
 
 export function buildTruck(role: TruckRole, variant = 0): THREE.Group {
   const group = new THREE.Group()
-  if (role === "car") {
-    const colors = [0x7d2635, 0x264f7d, 0x8a7840, 0x4d5f68]
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.75, 4.2), material(colors[variant % colors.length], 0.42))
-    body.position.y = 0.75
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.62, 2), shared.glass)
-    cabin.position.set(0, 1.28, -0.25)
-    group.add(body, cabin)
-    for (const x of [-0.82, 0.82]) for (const z of [-1.45, 1.45]) addWheel(group, x, z)
-  } else if (role === "bus") {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.45, 10.8), material(variant % 2 ? 0x7d4c9e : 0xb45b28, 0.58))
-    body.position.y = 1.55
-    const windows = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.62, 8.5), shared.glass)
-    windows.position.set(0, 2.05, -0.2)
-    group.add(body, windows)
-    for (const x of [-1.05, 1.05]) for (const z of [-3.6, 3.3]) addWheel(group, x, z)
-  } else {
-    const cabColors = role === "player" ? [0xb65335] : [0xa74332, 0x2f667d, 0xba8b31, 0x4c7771]
-    const cargoColors = [0x27523b, 0x7c352b, 0x515f34, 0x344d68]
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.35, 2.35), material(cabColors[variant % cabColors.length], 0.55))
-    cab.position.set(0, 1.65, -4.35)
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 0.06), shared.glass)
-    windshield.position.set(0, 2.02, -5.55)
-    const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.65, 7.2), material(cargoColors[variant % cargoColors.length], 0.7))
-    cargo.position.set(0, 1.9, 0.65)
-    const tarp = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.32, 7.28), material(0x756b42, 0.9))
-    tarp.position.set(0, 3.36, 0.65)
-    const rearText = REAR_GATE_TEXTS[variant % REAR_GATE_TEXTS.length]
-    const rear = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.55, 1.25),
-      new THREE.MeshStandardMaterial({ map: makeRearGateTexture(rearText), roughness: 0.72, emissive: 0xffffff, emissiveMap: makeRearGateTexture(rearText), emissiveIntensity: 0.05 })
-    )
-    rear.position.set(0, 1.65, 4.27)
-    group.add(cab, windshield, cargo, tarp, rear)
-    for (const x of [-1.05, 1.05]) for (const z of [-4.45, -1.1, 2.6]) addWheel(group, x, z)
-    for (const x of [-0.82, 0.82]) {
-      const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), shared.headlight)
-      headlight.position.set(x, 1.02, -5.58)
-      group.add(headlight)
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.08), shared.tail)
-      tail.position.set(x, 1.05, 4.31)
-      group.add(tail)
-    }
-  }
+  const wheels: Array<{ pivot: THREE.Group; radius: number; front: boolean }> = []
+  const lamps: LampSet = { headlights: [], tails: [], brakes: [], indicatorsLeft: [], indicatorsRight: [], glows: [] }
+  if (role === "car") buildCar(group, variant, wheels, lamps)
+  else if (role === "bus") buildBus(group, variant, wheels, lamps)
+  else buildCargoTruck(group, role, variant, wheels, lamps)
+
   const shadow = new THREE.Mesh(shared.shadowGeometry, shared.shadow)
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = 0.025
+  shadow.userData.blobShadow = true
   group.add(shadow)
+  group.userData.wheels = wheels
+  group.userData.lamps = lamps
+  group.userData.role = role
   return group
+}
+
+export function wheelSpinDelta(speed: number, dt: number, radius: number): number {
+  return (speed * dt) / Math.max(0.05, radius)
+}
+
+export function updateVehicleWheels(group: THREE.Group, speed: number, dt: number, steering = 0): void {
+  const wheels = group.userData.wheels as Array<{ pivot: THREE.Group; radius: number; front: boolean }> | undefined
+  if (!wheels) return
+  for (const wheel of wheels) {
+    wheel.pivot.rotation.y = wheel.front ? steering * 0.4 : 0
+    wheel.pivot.rotation.x += wheelSpinDelta(speed, dt, wheel.radius)
+  }
+}
+
+function setLampEmissive(lamps: THREE.Mesh[], intensity: number): void {
+  for (const lamp of lamps) {
+    const material = lamp.material as THREE.MeshStandardMaterial
+    material.emissiveIntensity = intensity
+  }
+}
+
+export function setVehicleLamps(group: THREE.Group, options: { night: boolean; braking?: boolean; indicator?: -1 | 0 | 1; hazard?: boolean; blinkOn?: boolean; headlights?: boolean }): void {
+  const lamps = group.userData.lamps as LampSet | undefined
+  if (!lamps) return
+  const headlights = options.headlights ?? true
+  setLampEmissive(lamps.headlights, headlights ? (options.night ? 2.8 : 0.55) : 0.02)
+  setLampEmissive(lamps.tails, options.night ? 0.8 : 0.18)
+  setLampEmissive(lamps.brakes, options.braking ? 3.2 : 0.08)
+  const blink = options.blinkOn ?? true
+  setLampEmissive(lamps.indicatorsLeft, (options.hazard || options.indicator === -1) && blink ? 2.8 : 0.06)
+  setLampEmissive(lamps.indicatorsRight, (options.hazard || options.indicator === 1) && blink ? 2.8 : 0.06)
+  const glowOpacity = headlights ? (options.night ? 0.32 : 0.06) : 0
+  for (const glow of lamps.glows) (glow.material as THREE.MeshBasicMaterial).opacity = glowOpacity
+}
+
+export function setBlobShadowsEnabled(group: THREE.Group, enabled: boolean): void {
+  group.traverse((object) => {
+    if (object.userData.blobShadow) object.visible = enabled
+  })
 }

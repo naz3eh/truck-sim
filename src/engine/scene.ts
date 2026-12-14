@@ -1,4 +1,5 @@
 import * as THREE from "three"
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js"
 
 export function createScene(): THREE.Scene {
   const scene = new THREE.Scene()
@@ -29,4 +30,50 @@ export function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture 
   const texture = pmrem.fromScene(environmentScene, 0.08).texture
   pmrem.dispose()
   return texture
+}
+
+export interface HdriEnvironment {
+  texture: THREE.Texture
+  pmrem: THREE.Texture
+  sunDirection: THREE.Vector3
+}
+
+export function brightestEquirectDirection(texture: THREE.Texture): THREE.Vector3 {
+  const image = texture.image as { data?: ArrayLike<number>; width?: number; height?: number }
+  const width = image.width ?? 1
+  const height = image.height ?? 1
+  const data = image.data
+  if (!data) return new THREE.Vector3(0.35, 0.75, -0.4).normalize()
+  let best = -1
+  let bestX = Math.floor(width * 0.62)
+  let bestY = Math.floor(height * 0.28)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const offset = (y * width + x) * 4
+      const luminance = Number(data[offset]) * 0.2126 + Number(data[offset + 1]) * 0.7152 + Number(data[offset + 2]) * 0.0722
+      if (luminance > best) {
+        best = luminance
+        bestX = x
+        bestY = y
+      }
+    }
+  }
+  const u = (bestX + 0.5) / width
+  const v = (bestY + 0.5) / height
+  const phi = (u - 0.5) * Math.PI * 2
+  const theta = (v - 0.5) * Math.PI
+  const horizontal = Math.cos(theta)
+  const direction = new THREE.Vector3(horizontal * Math.cos(phi), Math.sin(theta), horizontal * Math.sin(phi))
+  if (direction.y < 0.12) direction.y = Math.max(0.12, Math.abs(direction.y))
+  return direction.normalize()
+}
+
+export function loadHdriEnvironment(renderer: THREE.WebGLRenderer, onReady: (environment: HdriEnvironment) => void): void {
+  new HDRLoader().load("/hdri/kloofendal_43d_clear_puresky_1k.hdr", (texture) => {
+    texture.mapping = THREE.EquirectangularReflectionMapping
+    const pmremGenerator = new THREE.PMREMGenerator(renderer)
+    const pmrem = pmremGenerator.fromEquirectangular(texture).texture
+    pmremGenerator.dispose()
+    onReady({ texture, pmrem, sunDirection: brightestEquirectDirection(texture) })
+  }, undefined, () => undefined)
 }

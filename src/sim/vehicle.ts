@@ -35,14 +35,21 @@ export class Vehicle {
   bumpPitch = 0
   pitch = 0
   roll = 0
+  pitchVelocity = 0
+  rollVelocity = 0
   scraping = false
 
   step(dt: number, input: { steerLeft: boolean; steerRight: boolean; laneAssist: boolean }, road: RoadPath, drivetrain: Drivetrain): VehicleStepResult {
     const steerTarget = (input.steerLeft ? -1 : 0) + (input.steerRight ? 1 : 0)
     const speedT = clamp(this.v / 27.8, 0, 1)
-    const steeringWeight = lerp(1, 0.68, speedT)
-    const rate = (steerTarget === 0 ? 2.4 : 1.6) * steeringWeight
-    this.sw += clamp(steerTarget - this.sw, -rate * dt, rate * dt)
+    if (steerTarget === 0) {
+      const casterRate = lerp(0.8, 2.6, speedT)
+      this.sw += clamp(-this.sw, -casterRate * dt, casterRate * dt)
+      this.sw *= Math.exp(-(0.55 + speedT * 1.15) * dt)
+    } else {
+      const rate = lerp(1.1, 0.5, speedT)
+      this.sw += clamp(steerTarget - this.sw, -rate * dt, rate * dt)
+    }
 
     const steerRange = lerp(0.5, 0.042, speedT)
     let delta = this.sw * steerRange
@@ -55,7 +62,8 @@ export class Vehicle {
     this.delta = delta
 
     const curvature = road.curvatureAt(this.s)
-    this.yawRate = (this.v / WHEELBASE) * Math.tan(delta)
+    const understeer = 1 / (1 + 0.012 * this.v * this.v / 100)
+    this.yawRate = (this.v / WHEELBASE) * Math.tan(delta) * understeer
     this.psi += (this.yawRate - curvature * this.v) * dt
     this.psi = clamp(this.psi, -0.8, 0.8)
     this.x += this.v * Math.sin(this.psi) * dt
@@ -91,8 +99,15 @@ export class Vehicle {
     const speedFactor = clamp(this.v / 28, 0, 1)
     this.bumpVertical = bump * 0.02 * speedFactor
     this.bumpPitch = bump * 0.0035 * speedFactor
-    this.pitch = clamp(-this.acceleration * 0.0022 + this.bumpPitch, -0.014, 0.014)
-    this.roll = clamp(-this.lateralAcceleration * 0.004, -0.021, 0.021)
+    const omega = Math.PI * 2 * 1.4
+    const damping = 2 * 0.45 * omega
+    const stiffness = omega * omega
+    const pitchTarget = clamp(-this.acceleration * 0.004 + this.bumpPitch, -0.03, 0.03)
+    const rollTarget = clamp(-this.lateralAcceleration * 0.006, -0.045, 0.045)
+    this.pitchVelocity += ((pitchTarget - this.pitch) * stiffness - this.pitchVelocity * damping) * dt
+    this.rollVelocity += ((rollTarget - this.roll) * stiffness - this.rollVelocity * damping) * dt
+    this.pitch += this.pitchVelocity * dt
+    this.roll += this.rollVelocity * dt
 
     return { scrape, acceleration: this.acceleration, lateralAcceleration: this.lateralAcceleration }
   }

@@ -10,12 +10,14 @@ interface StartPanelProps {
 
 const controlRows: Array<[string, string]> = [
   ["Up and Down", "throttle and brake"],
-  ["Left and Right", "steer"],
+  ["Left and Right or A and D", "steer"],
   ["H", "horn"],
   ["J", "next horn"],
   ["F", "high beam"],
   ["R", "rain"],
   ["W", "wipers"],
+  ["Q and E", "indicators"],
+  ["V", "cruise control"],
   ["[ and ]", "songs"],
   ["?", "all keys"],
 ]
@@ -31,9 +33,9 @@ export function StartPanel({ onStart, onStartWithoutRadio }: StartPanelProps) {
   return (
     <div className="panel-backdrop start-menu-backdrop" data-testid="start-panel">
       <section className="start-menu" aria-labelledby="start-title">
-        <p className="menu-kicker">Night highway</p>
+        <p className="menu-kicker">Indian highway</p>
         <h1 id="start-title">{APP_NAME}</h1>
-        <p className="menu-tagline">A long night drive in an Indian truck cab, with the 90s on the cassette deck.</p>
+        <p className="menu-tagline">A long drive in an Indian truck cab, with the 90s on the cassette deck.</p>
         <div className="menu-actions">
           <Button ref={buttonRef} size="lg" className="start-button" onClick={onStart}>
             <Play aria-hidden="true" />

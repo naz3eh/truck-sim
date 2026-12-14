@@ -1,6 +1,6 @@
 # Highway 90s
 
-A browser truck-driving game set on a night highway in a decorated Indian truck cab. It uses procedural three.js visuals, a renderer-independent vehicle simulation, Web Audio synthesis, and a YouTube IFrame-powered 90s Hindi radio.
+A browser truck-driving game set on an Indian highway in a decorated Indian truck cab. It uses procedural three.js visuals, a renderer-independent vehicle simulation, Web Audio synthesis, and a YouTube IFrame-powered 90s Hindi radio.
 
 ## Run locally
 
@@ -18,21 +18,23 @@ Open the local URL printed by Vite. Choose **Start Game** for music or **Start w
 | Input | Action |
 | --- | --- |
 | Arrow Up / Arrow Down | throttle / brake |
-| Arrow Left / Arrow Right | steer |
+| Arrow Left / Arrow Right or A / D | steer |
 | S or Space | brake |
 | H | horn |
 | J | next horn |
 | F | high beam |
 | L | headlights |
 | R / W | rain / wipers |
-| N | dusk or night ambience |
+| N | day, golden hour, or night ambience |
 | C | driver or chase camera |
-| A | lane assist |
+| G | lane assist |
 | T, X, Z | manual gearbox and shifting |
 | [ / ] | previous / next song |
 | M, Shift+M | mute radio / mute everything |
 | - / = | radio volume |
-| Q | mirror quality |
+| Q / E | left / right indicators, both for hazard |
+| V | cruise control |
+| Y | mirror quality |
 | P or Esc | pause |
 | ? | key hints |
 
