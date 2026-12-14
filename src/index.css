@@ -1,3 +1,27 @@
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlow-condensed-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlow-condensed-600-italic.woff2") format("woff2");
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlow-condensed-800-italic.woff2") format("woff2");
+  font-weight: 800;
+  font-style: italic;
+  font-display: swap;
+}
+
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -5,6 +29,7 @@
 
 @theme inline {
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Geist Variable', ui-sans-serif, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -714,4 +739,164 @@
   .mobile-keyboard-note {
     display: block;
   }
+}
+
+.speed-plate,
+.trip-counter,
+.mix-link,
+.key-pill,
+.quick-toggles,
+.key-hints {
+  font-family: var(--font-display);
+}
+
+.trip-counter,
+.mix-link,
+.key-pill,
+.quick-toggles {
+  border: 1px solid rgb(243 180 87 / 28%);
+  border-radius: 0.28rem;
+  background: linear-gradient(145deg, rgb(5 8 14 / 82%), rgb(15 19 28 / 68%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%), 0 8px 24px rgb(0 0 0 / 26%);
+  transform: skewX(-12deg);
+}
+
+.trip-counter,
+.mix-link,
+.key-pill {
+  padding: 0.42rem 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.trip-counter > *,
+.mix-link,
+.key-pill > * {
+  transform: skewX(12deg);
+}
+
+.key-pill {
+  transform: translateX(-50%) skewX(-12deg);
+}
+
+.quick-toggles {
+  padding: 0.32rem;
+  border-radius: 0.32rem;
+}
+
+.quick-toggle {
+  border-radius: 0.22rem;
+  transform: skewX(12deg);
+}
+
+.key-hints {
+  border-color: rgb(243 180 87 / 25%);
+  background: linear-gradient(145deg, rgb(5 8 14 / 88%), rgb(15 19 28 / 78%));
+}
+
+.key-hint-row kbd {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  transform: skewX(-8deg);
+}
+
+.speed-plate {
+  position: fixed;
+  right: 0.85rem;
+  bottom: 4.05rem;
+  min-width: 13.2rem;
+  padding: 0.48rem 0.65rem 0.55rem;
+  border: 1px solid rgb(243 180 87 / 34%);
+  background: linear-gradient(145deg, rgb(5 8 14 / 84%), rgb(14 18 27 / 70%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%), 0 10px 34px rgb(0 0 0 / 34%);
+  transform: skewX(-12deg);
+  backdrop-filter: blur(10px);
+}
+
+.speed-plate-inner {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.55rem;
+  transform: skewX(12deg);
+}
+
+.speed-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.speed-number {
+  color: #f5eee0;
+  font-family: var(--font-display);
+  font-size: 3rem;
+  font-style: italic;
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+}
+
+.speed-unit,
+.gear-plate,
+.cruise-plate {
+  color: #f3b457;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+}
+
+.gear-plate {
+  position: absolute;
+  right: 0.35rem;
+  top: -0.45rem;
+  padding: 0.12rem 0.3rem;
+  background: rgb(5 8 14 / 78%);
+}
+
+.cruise-plate {
+  position: absolute;
+  left: 0.35rem;
+  top: -0.45rem;
+  padding: 0.12rem 0.3rem;
+  background: rgb(5 8 14 / 78%);
+  color: #78d989;
+}
+
+.indicator-arrow {
+  color: rgb(120 217 137 / 22%);
+  font-size: 1.2rem;
+  text-shadow: none;
+}
+
+.indicator-arrow.active {
+  color: #78d989;
+  text-shadow: 0 0 10px rgb(120 217 137 / 70%);
+}
+
+.rpm-segments {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0.18rem;
+  margin-top: 0.35rem;
+}
+
+.rpm-segments span {
+  height: 0.34rem;
+  background: rgb(255 255 255 / 11%);
+  transform: skewX(-18deg);
+}
+
+.rpm-segments span.lit {
+  background: #f3b457;
+  box-shadow: 0 0 8px rgb(243 180 87 / 45%);
+}
+
+.rpm-segments span.red.lit {
+  background: #e54834;
+  box-shadow: 0 0 8px rgb(229 72 52 / 55%);
 }

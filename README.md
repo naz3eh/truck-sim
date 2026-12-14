@@ -68,6 +68,26 @@ The game is static and client-only. It has no backend, account system, analytics
 
 The radio starts only after a user chooses **Start Game**. The player is intentionally positioned off-screen while a compact in-game popup exposes the current song and playback controls. YouTube playback remains subject to YouTube's embed, autoplay, cookie, and regional-availability policies. A YouTube mix link is provided as a fallback.
 
+
+## Credits
+
+| Asset | Author | Source | License |
+| --- | --- | --- | --- |
+| Kloofendal 43d Clear Pure Sky HDRI | Greg Zaal | https://polyhaven.com/a/kloofendal_43d_clear_puresky | CC0 1.0 |
+| asphalt_02 PBR texture set | Rob Tuytel | https://polyhaven.com/a/asphalt_02 | CC0 1.0 |
+| gravelly_sand PBR texture set | Dario Barresi | https://polyhaven.com/a/gravelly_sand | CC0 1.0 |
+| Island Tree 01 | Rob Tuytel and Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
+| Island Tree 02 | Rob Tuytel and Rico Cilliers | https://polyhaven.com/a/island_tree_02 | CC0 1.0 |
+| Modular Electricity Poles | James Ray Cock | https://polyhaven.com/a/modular_electricity_poles | CC0 1.0 |
+| Concrete Road Barrier 02 | Amal Kumar | https://polyhaven.com/a/concrete_road_barrier_02 | CC0 1.0 |
+| Street Lamp 02 | Josh Dean | https://polyhaven.com/a/street_lamp_02 | CC0 1.0 |
+| Old Tyre | MP | https://polyhaven.com/a/old_tyre | CC0 1.0 |
+| Shrub Sorrel 01 | Rico Cilliers | https://polyhaven.com/a/shrub_sorrel_01 | CC0 1.0 |
+| Grass Medium 02 | Rico Cilliers | https://polyhaven.com/a/grass_medium_02 | CC0 1.0 |
+| Rock 09 | Jenelle van Heerden | https://polyhaven.com/a/rock_09 | CC0 1.0 |
+| Barrel 03 | Serhii Khromov | https://polyhaven.com/a/barrel_03 | CC0 1.0 |
+| Barlow Condensed | Jeremy Tribby | https://github.com/jpt/barlow | SIL OFL 1.1 |
+
 ## Prior art
 
 Truck-driving and relaxed driving games exist in several forms. Related examples include [Bharat Truck Simulator](https://bharattrucksimulator.com/), [Puneri](https://nh48.vercel.app/), [Slow Roads](https://slowroads.io/), and [Euro Truck Simulator 2](https://eurotrucksimulator2.com/).

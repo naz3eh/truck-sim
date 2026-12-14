@@ -1,16 +1,32 @@
+import { readFileSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
 
 interface DebugSnapshot {
   speedKmh: number
   distance: number
+  lateralOffset: number
+  headingOffset: number
+  laneAssist: boolean
+  timeOfDay: string
+  indicator: string
+  cruiseTarget: number
   rainDropCount: number
   wiperAngle: number
   radioVideoId: string
   radioState: { status: string }
   hornType: string
   hornChanges: number
+  postPasses: string[]
+  pixelRatio: number
+  propsLoaded: number
+  propsFailed: number
+  particleCount: number
+  cameraFov: number
+  photoMode: boolean
+  teleportLateral(x: number): void
+  advance(metres: number): { distance: number; steps: number }
+  setThrottle(active: boolean): void
 }
-
 
 function debug(page: Page): Promise<DebugSnapshot> {
   return page.evaluate(() => (window as unknown as { __H90__: DebugSnapshot }).__H90__)
@@ -47,6 +63,21 @@ async function stubYouTube(page: Page): Promise<void> {
   })
 }
 
+async function startWithoutMusic(page: Page, url: string): Promise<void> {
+  await page.goto(url)
+  await page.getByRole("button", { name: "Start without music" }).click()
+}
+
+function watchConsole(page: Page): { errors: string[]; feedbackLoops: string[] } {
+  const errors: string[] = []
+  const feedbackLoops: string[] = []
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text())
+    if (/feedback loop formed between framebuffer and active texture/i.test(message.text())) feedbackLoops.push(message.text())
+  })
+  return { errors, feedbackLoops }
+}
+
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (error) => {
     throw error
@@ -63,7 +94,7 @@ test("start menu opens, controls expand, and the truck drives", async ({ page })
 
   await page.getByRole("button", { name: "Start without music" }).click()
   await expect(page.getByTestId("start-panel")).toBeHidden()
-  await expect(page.getByLabel("Driver's view of a night highway")).toBeVisible()
+  await expect(page.getByLabel("Driver's view of an Indian highway")).toBeVisible()
 
   const before = (await debug(page)).distance
   await page.keyboard.down("ArrowUp")
@@ -74,6 +105,46 @@ test("start menu opens, controls expand, and the truck drives", async ({ page })
   }
   const after = await debug(page)
   expect(after.distance).toBeGreaterThan(before)
+})
+
+test("steering keys move the nose and lateral offset in the correct directions", async ({ page }) => {
+  const advance = (metres: number) => page.evaluate((value) => (window as unknown as { __H90__: DebugSnapshot }).__H90__.advance(value), metres)
+  const cases = [
+    { key: "ArrowRight", direction: 1 },
+    { key: "KeyD", direction: 1 },
+    { key: "ArrowLeft", direction: -1 },
+    { key: "KeyA", direction: -1 },
+  ] as const
+  for (const item of cases) {
+    await startWithoutMusic(page, "/?quality=low")
+    await page.keyboard.down("ArrowUp")
+    await advance(35)
+    await page.keyboard.up("ArrowUp")
+    const before = await debug(page)
+    await page.keyboard.down(item.key)
+    await advance(12)
+    await page.keyboard.up(item.key)
+    await page.waitForTimeout(350)
+    const after = await debug(page)
+    if (item.direction > 0) {
+      expect(after.lateralOffset).toBeGreaterThan(before.lateralOffset)
+      expect(after.headingOffset).toBeLessThan(0)
+    } else {
+      expect(after.lateralOffset).toBeLessThan(before.lateralOffset)
+      expect(after.headingOffset).toBeGreaterThan(0)
+    }
+  }
+})
+
+test("time of day defaults to day and N cycles golden night day", async ({ page }) => {
+  await startWithoutMusic(page, "/?quality=low")
+  expect((await debug(page)).timeOfDay).toBe("day")
+  await page.keyboard.press("KeyN")
+  expect((await debug(page)).timeOfDay).toBe("golden")
+  await page.keyboard.press("KeyN")
+  expect((await debug(page)).timeOfDay).toBe("night")
+  await page.keyboard.press("KeyN")
+  expect((await debug(page)).timeOfDay).toBe("day")
 })
 
 test("rain, wipers, key hints, camera, and pause controls respond", async ({ page }) => {
@@ -135,7 +206,7 @@ test("clean mode hides HUD chrome while keeping the scene and music popup", asyn
   await expect(page.locator(".trip-counter")).toBeHidden()
   await expect(page.locator(".quick-toggles")).toBeHidden()
   await expect(page.locator(".mix-link")).toBeHidden()
-  await expect(page.getByLabel("Driver's view of a night highway")).toBeVisible()
+  await expect(page.getByLabel("Driver's view of an Indian highway")).toBeVisible()
   await expect(page.getByTestId("music-popup")).toBeVisible()
 })
 
@@ -163,4 +234,128 @@ test("J cycles all four horn voices", async ({ page }) => {
     await expect.poll(async () => (await debug(page)).hornType).toBe(horn)
   }
   expect((await debug(page)).hornChanges).toBe(4)
+})
+
+test("post-processing pass sets and pixel ratios match the quality tiers", async ({ page }) => {
+  const cases = [
+    { quality: "high", includes: ["gtao", "bloom", "motionBlur", "output", "smaa", "finish"], excludes: ["dof"], min: 1, max: 1.5 },
+    { quality: "medium", includes: ["bloom", "output", "smaa", "finish"], excludes: ["gtao", "motionBlur", "dof"], min: 1, max: 1 },
+    { quality: "low", includes: [], excludes: ["gtao", "rain", "bloom", "motionBlur", "dof", "smaa", "finish"], min: 0.75, max: 0.75 },
+  ] as const
+  for (const item of cases) {
+    await startWithoutMusic(page, `/?quality=${item.quality}`)
+    await expect.poll(async () => (await debug(page)).postPasses.length, { timeout: 30000 }).toBeGreaterThan(1)
+    const snapshot = await debug(page)
+    for (const pass of item.includes) expect(snapshot.postPasses).toContain(pass)
+    for (const pass of item.excludes) expect(snapshot.postPasses).not.toContain(pass)
+    if (item.quality === "low") expect(snapshot.postPasses).toEqual(["render", "output"])
+    expect(snapshot.pixelRatio).toBeGreaterThanOrEqual(item.min)
+    expect(snapshot.pixelRatio).toBeLessThanOrEqual(item.max)
+  }
+  await startWithoutMusic(page, "/?quality=high&photo=1")
+  await expect.poll(async () => (await debug(page)).postPasses, { timeout: 30000 }).toContain("dof")
+  expect((await debug(page)).photoMode).toBe(true)
+})
+
+test("high and medium quality produce no console errors or mirror feedback loops", async ({ page }) => {
+  for (const quality of ["high", "medium"] as const) {
+    const seen = watchConsole(page)
+    await startWithoutMusic(page, `/?quality=${quality}`)
+    await page.keyboard.down("ArrowUp")
+    await page.waitForTimeout(5000)
+    await page.keyboard.up("ArrowUp")
+    expect(seen.errors).toEqual([])
+    expect(seen.feedbackLoops).toEqual([])
+    page.removeAllListeners("console")
+  }
+})
+
+test("GLB props load one set at a time on high and failures keep procedural fallbacks", async ({ page }) => {
+  const seen = watchConsole(page)
+  await startWithoutMusic(page, "/?quality=high")
+  await expect.poll(async () => (await debug(page)).propsLoaded, { timeout: 60000 }).toBe(10)
+  expect((await debug(page)).propsFailed).toBe(0)
+  expect(seen.errors).toEqual([])
+  page.removeAllListeners("console")
+
+  const failedSeen = watchConsole(page)
+  await page.route("**/models/**", (route) => void route.abort())
+  await startWithoutMusic(page, "/?quality=high")
+  await expect.poll(async () => (await debug(page)).propsFailed, { timeout: 60000 }).toBeGreaterThan(0)
+  expect((await debug(page)).propsLoaded).toBe(0)
+  await page.keyboard.down("ArrowUp")
+  await expect.poll(async () => (await debug(page)).speedKmh, { timeout: 30000 }).toBeGreaterThan(1)
+  await page.keyboard.up("ArrowUp")
+  expect(failedSeen.errors).toEqual([])
+  expect(failedSeen.feedbackLoops).toEqual([])
+})
+
+test("production CSP allows the same origin asset and model pipeline", async ({ page }) => {
+  await stubYouTube(page)
+  const vercel = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")) as {
+    headers: Array<{ headers: Array<{ key: string; value: string }> }>
+  }
+  const csp = vercel.headers[0].headers.find((header) => header.key === "Content-Security-Policy")?.value
+  expect(csp).toBeTruthy()
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "document") {
+      await route.continue()
+      return
+    }
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      body: await response.body(),
+      headers: { ...response.headers(), "content-security-policy": csp ?? "" },
+    })
+  })
+  const cspMessages: string[] = []
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) cspMessages.push(message.text())
+  })
+  await page.goto("/?quality=high")
+  await page.getByRole("button", { name: /start game/i }).click()
+  await expect.poll(async () => (await debug(page)).radioState.status, { timeout: 20000 }).toBe("playing")
+  await page.keyboard.down("ArrowUp")
+  await page.waitForTimeout(10000)
+  await page.keyboard.up("ArrowUp")
+  expect(cspMessages).toEqual([])
+})
+
+test("shoulder dust particles appear on high and stay off on low", async ({ page }) => {
+  await startWithoutMusic(page, "/?quality=high")
+  await page.keyboard.down("ArrowUp")
+  await expect.poll(async () => (await debug(page)).speedKmh, { timeout: 40000 }).toBeGreaterThan(30)
+  await page.evaluate(() => (window as unknown as { __H90__: DebugSnapshot }).__H90__.teleportLateral(7.7))
+  await expect.poll(async () => (await debug(page)).particleCount, { timeout: 5000 }).toBeGreaterThan(0)
+  await page.keyboard.up("ArrowUp")
+
+  await startWithoutMusic(page, "/?quality=low")
+  await page.keyboard.down("ArrowUp")
+  await expect.poll(async () => (await debug(page)).speedKmh, { timeout: 40000 }).toBeGreaterThan(30)
+  await page.evaluate(() => (window as unknown as { __H90__: DebugSnapshot }).__H90__.teleportLateral(7.7))
+  await page.waitForTimeout(1000)
+  expect((await debug(page)).particleCount).toBe(0)
+  await page.keyboard.up("ArrowUp")
+})
+
+test("chase camera fov responds to capture speed", async ({ page }) => {
+  await startWithoutMusic(page, "/?quality=high&capture=1&captureSpeed=0")
+  await page.keyboard.press("KeyC")
+  await expect.poll(async () => (await debug(page)).cameraFov, { timeout: 10000 }).toBeLessThan(57)
+  expect((await debug(page)).cameraFov).toBeGreaterThan(55.5)
+
+  await startWithoutMusic(page, "/?quality=high&capture=1&captureSpeed=27")
+  await page.keyboard.press("KeyC")
+  await expect.poll(async () => (await debug(page)).cameraFov, { timeout: 10000 }).toBeGreaterThan(62)
+  expect((await debug(page)).cameraFov).toBeLessThan(70)
+})
+
+test("speed plate uses Barlow Condensed and clean mode removes it", async ({ page }) => {
+  await startWithoutMusic(page, "/?quality=low")
+  await expect(page.getByTestId("speed-plate")).toBeVisible()
+  await expect.poll(async () => page.evaluate(() => document.fonts.check('italic 800 20px "Barlow Condensed"')), { timeout: 10000 }).toBe(true)
+
+  await startWithoutMusic(page, "/?quality=low&clean=1")
+  await expect(page.getByTestId("speed-plate")).toHaveCount(0)
 })

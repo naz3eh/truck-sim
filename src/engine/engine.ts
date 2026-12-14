@@ -13,6 +13,7 @@ import { currentTrackIndex, type RadioState } from "@/radio/radioMachine"
 import type { RadioController } from "@/radio/radio"
 import { TRACKS } from "@/radio/tracks"
 import { neutralInput, KEY_MAP, type InputState } from "@/sim/input"
+import { indicatorAfterPress, indicatorBlinkOn, indicatorSelfCancel } from "@/sim/indicators"
 import { AdaptivePixelRatio } from "./adaptivePixelRatio"
 import { World, type WorldSnapshot } from "@/sim/world"
 import { CabInterior } from "./cab"
@@ -22,10 +23,14 @@ import { checkRendererSupport, type RendererSupport } from "./fallback"
 import { LightingRig } from "./lighting"
 import { loadPropSet } from "./gltfProps"
 import { MirrorSystem } from "./mirrors"
+import { ParticleSystem } from "./particles"
 import { RoadsideProps } from "./props"
 import { QualityManager } from "./quality"
 import { RoadChunks } from "./roadChunks"
 import { createEnvironment, createScene, loadHdriEnvironment } from "./scene"
+import { EnvironmentFeatures } from "./environmentFeatures"
+import { AmbientLife } from "./ambient"
+import { setSwayEnabled, updateSwayTime } from "./wind"
 import { SignPool } from "./signs"
 import { SkyDome } from "./sky"
 import { ExternalStore } from "./store"
@@ -124,6 +129,8 @@ export class TruckEngine {
   private readonly roadChunks: RoadChunks
   private readonly props: RoadsideProps
   private readonly signs: SignPool
+  private readonly environmentFeatures: EnvironmentFeatures
+  private readonly ambientLife: AmbientLife
   private readonly sky = new SkyDome()
   private readonly cab = new CabInterior()
   private readonly playerTruck = buildTruck("player")
@@ -131,6 +138,7 @@ export class TruckEngine {
   private readonly lighting: LightingRig
   private readonly trafficRenderer: TrafficRenderer
   private readonly windshieldRain = new WindshieldRain()
+  private readonly particles = new ParticleSystem(256)
   private readonly mirrors: MirrorSystem
   private readonly quality: QualityManager
   private readonly input: InputState = neutralInput()
@@ -150,6 +158,8 @@ export class TruckEngine {
   private previousS = 0
   private currentS = 0
   private wetness = 0
+  private flyoverDim = 0
+  private bloomPulse = 0
   private timeOfDay: TimeOfDay = "day"
   private dayBlend = 1
   private goldenBlend = 0
@@ -159,6 +169,10 @@ export class TruckEngine {
   private indicatorSteeringArmed = false
   private lastIndicatorPress: { side: "left" | "right"; at: number } | null = null
   private lastGearLabel = "A1"
+  private tyreDustAccumulator = 0
+  private brakeDustAccumulator = 0
+  private exhaustAccumulator = 0
+  private sprayAccumulator = 0
   private disposed = false
   private engineRunning = false
   private paused = false
@@ -215,6 +229,7 @@ export class TruckEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.renderer.info.autoReset = false
     this.scene = createScene()
     this.scene.environment = createEnvironment(this.renderer)
     this.scene.environmentIntensity = 0.35
@@ -225,14 +240,17 @@ export class TruckEngine {
     this.props = new RoadsideProps(this.world.road)
     this.signs = new SignPool(this.world.road)
     this.trafficRenderer = new TrafficRenderer(this.world.road, this.world.traffic.sameDirection.length, this.world.traffic.oncoming.length)
-    this.worldGroup.add(this.roadChunks.group, this.props.group, this.signs.group, this.trafficRenderer.group)
+    this.environmentFeatures = new EnvironmentFeatures(this.world.road)
+    this.ambientLife = new AmbientLife(this.world.road)
+    this.worldGroup.add(this.roadChunks.group, this.props.group, this.signs.group, this.environmentFeatures.group, this.ambientLife.group, this.trafficRenderer.group)
     this.scene.add(this.worldGroup)
     this.scene.add(this.sky.group)
     this.playerTruck.visible = false
     this.rig.add(this.playerTruck)
     this.rig.add(this.cab.group)
+    this.rig.add(this.particles.points)
     this.scene.add(this.rig)
-    this.lighting = new LightingRig(this.worldGroup, this.rig, this.scene)
+    this.lighting = new LightingRig(this.scene, this.rig, this.scene)
     loadHdriEnvironment(this.renderer, (environment) => {
       if (this.disposed) return
       this.scene.environment = environment.pmrem
@@ -250,15 +268,27 @@ export class TruckEngine {
     const gtaoRender = this.gtaoPass.render.bind(this.gtaoPass)
     this.gtaoPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
       const hidden: THREE.Object3D[] = []
-      for (const object of [this.sky.group, this.lighting.beamLeft, this.lighting.beamRight, this.lighting.groundPool, this.cab.mirrorLeft, this.cab.mirrorRight, this.windshieldRain.overlay]) {
+      for (const object of [this.sky.group, this.lighting.beamLeft, this.lighting.beamRight, this.lighting.groundPool, this.lighting.beamDust.points, this.cab.mirrorLeft, this.cab.mirrorRight, this.windshieldRain.overlay, this.particles.points, this.ambientLife.birds]) {
         if (object.visible) {
           object.visible = false
           hidden.push(object)
         }
       }
+      this.scene.traverse((object) => {
+        if (!(object instanceof THREE.Mesh) || !object.visible || hidden.includes(object)) return
+        const materials = Array.isArray(object.material) ? object.material : [object.material]
+        const additiveOrGlass = materials.some((material) => material.blending === THREE.AdditiveBlending || (material.transparent && material.depthWrite === false))
+        if (additiveOrGlass) {
+          object.visible = false
+          hidden.push(object)
+        }
+      })
+      const shadowAutoUpdate = renderer.shadowMap.autoUpdate
+      renderer.shadowMap.autoUpdate = false
       try {
         gtaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive)
       } finally {
+        renderer.shadowMap.autoUpdate = shadowAutoUpdate
         for (const object of hidden) object.visible = true
       }
     }
@@ -353,13 +383,7 @@ export class TruckEngine {
 
   private pressIndicator(side: "left" | "right"): void {
     const now = performance.now() / 1000
-    if (this.indicator === "hazard") {
-      this.indicator = "off"
-    } else if (this.lastIndicatorPress && this.lastIndicatorPress.side !== side && now - this.lastIndicatorPress.at <= 0.4) {
-      this.indicator = "hazard"
-    } else {
-      this.indicator = this.indicator === side ? "off" : side
-    }
+    this.indicator = indicatorAfterPress(this.indicator, side, this.lastIndicatorPress, now)
     this.lastIndicatorPress = { side, at: now }
     this.indicatorSteeringArmed = false
     this.inputActivity()
@@ -652,8 +676,13 @@ export class TruckEngine {
     this.renderer.shadowMap.enabled = settings.shadowMap > 0
     this.lighting.configureSunShadows(settings.shadowMap)
     this.lighting.configureHeadlightShadows(settings.headlightShadows)
+    this.lighting.configureDust(settings.particleCap >= 256 ? 150 : settings.particleCap > 0 ? 60 : 0)
     this.roadChunks.setNormalMapsEnabled(this.quality.tier !== "low")
     this.props.setGlbTreeBudget(settings.glbTrees)
+    this.particles.setCap(settings.particleCap)
+    this.environmentFeatures.setWaterEnabled(settings.water)
+    this.ambientLife.setSwitches(settings.animals, settings.birds, settings.plane)
+    setSwayEnabled(settings.sway)
     setBlobShadowsEnabled(this.playerTruck, settings.shadowMap === 0)
     for (const object of [...this.trafficRenderer.group.children]) if (object instanceof THREE.Group) setBlobShadowsEnabled(object, settings.shadowMap === 0)
     this.bloomPass.enabled = settings.bloom
@@ -718,6 +747,7 @@ export class TruckEngine {
     this.goldenBlend += ((this.timeOfDay === "golden" ? 1 : 0) - this.goldenBlend) * transition
     this.nightBlend += ((this.timeOfDay === "night" ? 1 : 0) - this.nightBlend) * transition
     this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend)
+    updateSwayTime(now)
     const fog = this.scene.fog as THREE.FogExp2
     const dayFog = new THREE.Color(0xb7cbe0)
     const goldenFog = new THREE.Color(0x171833)
@@ -732,12 +762,19 @@ export class TruckEngine {
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 3)
     fog.density = ((0.0014 * this.dayBlend + 0.0055 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 0.2)
     this.scene.environmentIntensity = (1.0 * this.dayBlend + 0.45 * this.goldenBlend + 0.08 * this.nightBlend) / fogTotal
-    const exposureTarget = (1.0 * this.dayBlend + 0.88 * this.goldenBlend + 0.82 * this.nightBlend) / fogTotal
+    const underFlyover = this.environmentFeatures.flyoverAmount(visualS, snapshot.x)
+    const wasDim = this.flyoverDim
+    this.flyoverDim += ((underFlyover > 0.05 ? 1 : 0) - this.flyoverDim) * Math.min(1, dt / (underFlyover > 0.05 ? 0.18 : 1.2))
+    if (wasDim > 0.55 && underFlyover <= 0.05 && this.quality.settings.bloom) this.bloomPulse = 0.12
+    this.bloomPulse = Math.max(0, this.bloomPulse - (dt / 1.2) * 0.12)
+    const exposureTarget = ((1.0 * this.dayBlend + 0.88 * this.goldenBlend + 0.82 * this.nightBlend) / fogTotal) * (1 - 0.12 * this.flyoverDim)
     this.renderer.toneMappingExposure += (exposureTarget - this.renderer.toneMappingExposure) * Math.min(1, dt * 1.5)
     this.roadChunks.setWetness(this.wetness)
     this.roadChunks.update(this.world.vehicle.s)
-    this.props.update(this.world.vehicle.s, dt)
+    this.props.update(this.world.vehicle.s, dt, 1 - this.dayBlend * 0.88)
     this.signs.update(this.world.vehicle.s, this.headlightsOn)
+    this.environmentFeatures.update(this.world.vehicle.s, dt)
+    this.ambientLife.update(dt, this.world.vehicle.s, this.dayBlend, this.goldenBlend, this.nightBlend)
     this.trafficRenderer.update(snapshot.trafficSame, snapshot.trafficOncoming, this.quality.settings.trafficCount, dt, this.nightBlend > 0.35 || this.goldenBlend > 0.55 || this.wetness > 0.3, now)
     this.cameraController.update(dt, snapshot, visualS)
     updateVehicleWheels(this.playerTruck, snapshot.speed, dt, snapshot.steering)
@@ -759,22 +796,24 @@ export class TruckEngine {
     }
     this.lighting.setHeadlights(this.headlightsOn)
     this.lighting.setHighBeam(this.highBeam)
-    this.lighting.update(dt, this.dayBlend, this.goldenBlend, this.nightBlend, this.wetness, snapshot.acceleration, now)
+    this.lighting.update(dt, this.dayBlend, this.goldenBlend, this.nightBlend, this.wetness, snapshot.acceleration, now, snapshot.speed)
     this.lighting.updateSunShadowTarget(this.rig.position)
     for (let i = 0; i < 4; i += 1) {
       const source = this.props.lampPositions[i + 4]
       const target = this.pointLightPositions[i]
       if (source) {
-        target.x = source.x
-        target.y = source.y
-        target.z = source.z
+        target.x = source.x + this.worldGroup.position.x
+        target.y = source.y + this.worldGroup.position.y
+        target.z = source.z + this.worldGroup.position.z
         target.intensity = 900
       }
     }
     this.lighting.assignPointLights(this.pointLightPositions)
+    this.updateParticles(dt, snapshot)
 
     const radioState = this.radio.store.getSnapshot()
     const track = TRACKS[currentTrackIndex(radioState)]
+    this.cab.setSunGlare(this.dayBlend)
     this.cab.update(
       dt,
       snapshot,
@@ -814,7 +853,7 @@ export class TruckEngine {
       this.lastGearLabel = snapshot.gearLabel
     }
 
-    this.bloomPass.strength = 0.2 * this.dayBlend + (0.5 + this.nightBlend * 0.22) * (this.goldenBlend + this.nightBlend)
+    this.bloomPass.strength = 0.2 * this.dayBlend + (0.5 + this.nightBlend * 0.22) * (this.goldenBlend + this.nightBlend) + this.bloomPulse
     this.bloomPass.threshold = 1.0 - this.nightBlend * 0.15
     const speedT = Math.max(0, Math.min(1, snapshot.speed / 27.8))
     this.motionBlurPass.uniforms.strength.value = snapshot.speedKmh < 70 ? 0 : Math.min(0.012, ((snapshot.speedKmh - 70) / 40) * 0.012)
@@ -822,20 +861,70 @@ export class TruckEngine {
     this.finishPass.uniforms.vignette.value = 0.16 + 0.1 * speedT
     this.finishPass.uniforms.grain.value = this.cameraController.reducedMotion ? 0.005 : 0.012
     this.finishPass.uniforms.seed.value = now * 61.7
+    this.renderer.info.reset()
     this.composer.render()
     this.updateStore(dt, snapshot, radioState)
   }
 
-  private updateIndicators(snapshot: WorldSnapshot): void {
-    if (this.indicator === "left" || this.indicator === "right") {
-      const direction = this.indicator === "left" ? -1 : 1
-      if (!this.indicatorSteeringArmed && snapshot.steering * direction > 0.35) this.indicatorSteeringArmed = true
-      if (this.indicatorSteeringArmed && Math.abs(snapshot.steering) < 0.1) {
-        this.indicator = "off"
-        this.indicatorSteeringArmed = false
+  private emitParticles(accumulator: "tyreDustAccumulator" | "brakeDustAccumulator" | "exhaustAccumulator" | "sprayAccumulator", rate: number, dt: number, emit: () => void): void {
+    this[accumulator] += rate * dt
+    while (this[accumulator] >= 1) {
+      this[accumulator] -= 1
+      emit()
+    }
+  }
+
+  private updateParticles(dt: number, snapshot: WorldSnapshot): void {
+    if (this.quality.settings.particleCap > 0 && snapshot.speed > 0.8) {
+      const speed = snapshot.speed
+      const shoulder = Math.abs(snapshot.x) > 7.1 || snapshot.scraping
+      if (shoulder) {
+        this.emitParticles("tyreDustAccumulator", 18 + speed * 2.1, dt, () => {
+          const side = Math.random() < 0.5 ? -1 : 1
+          this.particles.emit(
+            side * 1.05 + (Math.random() - 0.5) * 0.25,
+            0.2,
+            2.75 + Math.random() * 1.25,
+            (Math.random() - 0.5) * 1.5,
+            0.7 + Math.random() * 1.2,
+            speed * (0.72 + Math.random() * 0.22),
+            1.5,
+            10 + Math.random() * 8,
+            28,
+            0.56,
+            0.46,
+            0.32,
+            0.34
+          )
+        })
+      }
+      if (snapshot.brake > 0.6 && snapshot.speedKmh > 30) {
+        this.emitParticles("brakeDustAccumulator", shoulder ? 28 : 10, dt, () => {
+          const side = Math.random() < 0.5 ? -1 : 1
+          this.particles.emit(side * 1.05, 0.2, -4.45 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8, 0.45 + Math.random() * 0.5, speed * 0.82, 0.7, 5 + Math.random() * 5, 14, 0.72, 0.7, 0.66, 0.2)
+        })
+      }
+      if (snapshot.throttle > 0.6 && snapshot.acceleration > 0) {
+        this.emitParticles("exhaustAccumulator", 15 + snapshot.throttle * 16, dt, () => {
+          this.particles.emit(-1.18 + (Math.random() - 0.5) * 0.12, 4.1, -3.55, (Math.random() - 0.5) * 0.35, 1.7 + Math.random(), speed * 0.82, 1.4, 5 + Math.random() * 4, 24, 0.12, 0.13, 0.14, 0.22)
+        })
+      }
+      if (this.wetness > 0.3) {
+        this.emitParticles("sprayAccumulator", this.wetness * (12 + speed * 1.2), dt, () => {
+          const side = Math.random() < 0.5 ? -1 : 1
+          this.particles.emit(side * 1.05, 0.14, 2.7 + Math.random() * 1.2, (Math.random() - 0.5) * 1.1, 0.5 + Math.random() * 0.7, speed * 0.92, 0.85, 6 + Math.random() * 6, 20, 0.76, 0.82, 0.88, 0.16)
+        })
       }
     }
-    const lampOn = this.indicator !== "off" && snapshot.time % 0.66 < 0.33
+    const brightness = 0.28 + this.dayBlend * 0.72 + this.goldenBlend * 0.22
+    this.particles.update(dt, brightness, brightness, brightness)
+  }
+
+  private updateIndicators(snapshot: WorldSnapshot): void {
+    const selfCancel = indicatorSelfCancel(this.indicator, this.indicatorSteeringArmed, snapshot.steering)
+    this.indicator = selfCancel.state
+    this.indicatorSteeringArmed = selfCancel.armed
+    const lampOn = this.indicator !== "off" && indicatorBlinkOn(snapshot.time)
     if (lampOn !== this.indicatorLampOn) {
       this.indicatorLampOn = lampOn
       if (this.engineRunning && !this.paused) this.audio.sfx?.indicatorTick(lampOn)
@@ -1016,6 +1105,37 @@ export class TruckEngine {
       },
       get postPasses() {
         return engine.postPassNames()
+      },
+      get cameraFov() {
+        return engine.cameraController.camera.fov
+      },
+      get particleCount() {
+        return engine.particles.activeCount
+      },
+      vehicleStats() {
+        const measure = (group: THREE.Group) => {
+          let drawCalls = 0
+          let triangles = 0
+          group.traverse((object) => {
+            if (!(object instanceof THREE.Mesh)) return
+            drawCalls += 1
+            const geometry = object.geometry as THREE.BufferGeometry
+            triangles += Math.floor((geometry.index ? geometry.index.count : geometry.attributes.position?.count ?? 0) / 3)
+          })
+          return { drawCalls, triangles }
+        }
+        return {
+          truck: measure(engine.playerTruck),
+          slowTruck: measure(engine.trafficRenderer.sameObjects[0]),
+          car: measure(engine.trafficRenderer.sameObjects[2]),
+          bus: measure(engine.trafficRenderer.oncomingObjects[0]),
+        }
+      },
+      get photoMode() {
+        return engine.photoMode
+      },
+      teleportLateral(x: number) {
+        engine.world.vehicle.x = x
       },
       get paused() {
         return engine.paused

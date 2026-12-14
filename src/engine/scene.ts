@@ -61,7 +61,7 @@ export function brightestEquirectDirection(texture: THREE.Texture): THREE.Vector
   const u = (bestX + 0.5) / width
   const v = (bestY + 0.5) / height
   const phi = (u - 0.5) * Math.PI * 2
-  const theta = (v - 0.5) * Math.PI
+  const theta = (0.5 - v) * Math.PI
   const horizontal = Math.cos(theta)
   const direction = new THREE.Vector3(horizontal * Math.cos(phi), Math.sin(theta), horizontal * Math.sin(phi))
   if (direction.y < 0.12) direction.y = Math.max(0.12, Math.abs(direction.y))

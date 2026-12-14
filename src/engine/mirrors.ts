@@ -13,8 +13,8 @@ export class MirrorSystem {
   rightFrames = 0
   private leftTarget: THREE.WebGLRenderTarget | null = null
   private rightTarget: THREE.WebGLRenderTarget | null = null
-  private readonly leftCamera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 500)
-  private readonly rightCamera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 500)
+  private readonly leftCamera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 3600)
+  private readonly rightCamera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 3600)
   private readonly leftPosition = new THREE.Vector3()
   private readonly rightPosition = new THREE.Vector3()
   private lastLeft = 0
@@ -105,11 +105,18 @@ export class MirrorSystem {
     const previousTarget = this.renderer.getRenderTarget()
     const leftVisible = this.leftQuad.visible
     const rightVisible = this.rightQuad.visible
+    const cabGroup = this.leftQuad.parent
+    const cabVisible = cabGroup?.visible ?? true
     this.leftQuad.visible = false
     this.rightQuad.visible = false
+    if (cabGroup) cabGroup.visible = false
+    const shadowAutoUpdate = this.renderer.shadowMap.autoUpdate
+    this.renderer.shadowMap.autoUpdate = false
     this.renderer.setRenderTarget(target)
     this.renderer.render(this.scene, camera)
     this.renderer.setRenderTarget(previousTarget)
+    this.renderer.shadowMap.autoUpdate = shadowAutoUpdate
+    if (cabGroup) cabGroup.visible = cabVisible
     this.leftQuad.visible = leftVisible
     this.rightQuad.visible = rightVisible
   }

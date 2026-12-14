@@ -1,4 +1,5 @@
 import { hash2, mulberry32 } from "./random"
+import { speedLimitForS } from "./speedLimits"
 
 export type TrafficKind = "slowTruck" | "fastTruck" | "car" | "bus"
 
@@ -217,6 +218,8 @@ export class TrafficSystem {
       const contactSpeed = vehicle.speed
       const leader = this.leaderFor(vehicle)
       let desiredSpeed = vehicle.baseSpeed
+      const speedLimit = speedLimitForS(vehicle.s)
+      if (speedLimit !== null) desiredSpeed = Math.min(desiredSpeed, speedLimit / 3.6)
       if (leader) {
         const gap = leader.s - vehicle.s - leader.length * 0.5
         if (gap < 34) desiredSpeed = Math.min(desiredSpeed, Math.max(0, leader.speed - (34 - gap) * 0.08))
@@ -252,6 +255,13 @@ export class TrafficSystem {
     }
 
     for (const vehicle of this.oncoming) {
+      const speedLimit = speedLimitForS(vehicle.s)
+      const desiredSpeed = speedLimit === null ? vehicle.baseSpeed : Math.min(vehicle.baseSpeed, speedLimit / 3.6)
+      const speedDelta = desiredSpeed - vehicle.speed
+      const accelerationLimit = speedDelta < 0 ? 2.4 : 0.75
+      vehicle.speed += Math.max(-accelerationLimit * dt, Math.min(accelerationLimit * dt, speedDelta))
+      vehicle.braking = dt > 0 && (vehicle.speed - vehicle.previousSpeed) / dt < -0.8
+      vehicle.previousSpeed = vehicle.speed
       vehicle.s -= vehicle.speed * dt
       const relative = vehicle.s - playerS
       if (relative < -180 || relative > 620) {

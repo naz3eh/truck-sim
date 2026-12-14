@@ -58,7 +58,7 @@ export class SkyDome {
           float h = clamp(dir.y, 0.0, 1.0);
           vec3 low = mix(horizonColor, midColor, smoothstep(0.0, 0.32, h));
           vec3 procedural = mix(low, zenithColor, smoothstep(0.22, 0.9, h));
-          vec2 uv = vec2(atan(dir.z, dir.x) / 6.28318530718 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265359 + 0.5);
+          vec2 uv = vec2(atan(dir.z, dir.x) / 6.28318530718 + 0.5, 0.5 - asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265359);
           vec3 hdri = texture2D(hdriMap, uv).rgb;
           vec3 daySky = mix(procedural, hdri, hdriReady);
           gl_FragColor = vec4(mix(procedural, daySky, dayBlend), 1.0);

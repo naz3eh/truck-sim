@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react"
 import { Camera, CloudRain, Droplets, Lightbulb, Megaphone, RectangleHorizontal, VolumeX } from "lucide-react"
 import type { EngineUiState, TruckEngine } from "@/engine/engine"
 import { HORNS, type HornId } from "@/audio/horns"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 interface QuickTogglesProps {
   engine: TruckEngine
@@ -11,15 +10,10 @@ interface QuickTogglesProps {
 
 function ToggleButton({ label, active, onClick, children }: { label: string; active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button type="button" aria-label={label} aria-pressed={active} className="quick-toggle" data-active={active} onClick={onClick}>
-          {children}
-          <span className="sr-only">{label}</span>
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <button type="button" title={label} aria-label={label} aria-pressed={active} className="quick-toggle" data-active={active} onClick={onClick}>
+      {children}
+      <span className="sr-only">{label}</span>
+    </button>
   )
 }
 

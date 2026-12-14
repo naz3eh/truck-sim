@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { ChevronDown, ChevronUp, Play } from "lucide-react"
 import { APP_NAME } from "@/config"
-import { Button } from "@/components/ui/button"
 
 interface StartPanelProps {
   onStart: () => void
@@ -37,10 +36,10 @@ export function StartPanel({ onStart, onStartWithoutRadio }: StartPanelProps) {
         <h1 id="start-title">{APP_NAME}</h1>
         <p className="menu-tagline">A long drive in an Indian truck cab, with the 90s on the cassette deck.</p>
         <div className="menu-actions">
-          <Button ref={buttonRef} size="lg" className="start-button" onClick={onStart}>
-            <Play aria-hidden="true" />
+          <button ref={buttonRef} type="button" className="start-button" onClick={onStart}>
+            <Play size={17} aria-hidden="true" />
             Start Game
-          </Button>
+          </button>
           <button type="button" className="menu-secondary" onClick={() => setControlsOpen((open) => !open)} aria-expanded={controlsOpen}>
             {controlsOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
             Controls

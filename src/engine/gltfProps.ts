@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
+import { applySway } from "./wind"
 
 export interface InstancedPropSet {
   group: THREE.Group
@@ -13,15 +13,25 @@ interface MeshRecord {
   localMatrix: THREE.Matrix4
 }
 
-export function loadPropSet(url: string): Promise<THREE.Group | null> {
-  return new Promise((resolve) => {
-    new GLTFLoader().load(
-      url,
-      (gltf) => resolve(gltf.scene),
-      undefined,
-      () => resolve(null)
-    )
-  })
+export async function loadPropSet(url: string): Promise<THREE.Group | null> {
+  try {
+    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js")
+    return await new Promise<THREE.Group | null>((resolve) => {
+      const loader = new GLTFLoader()
+      loader.register((parser) => {
+        parser.textureLoader = new THREE.TextureLoader(parser.options.manager)
+        return { name: "H90CSPTextureLoader" }
+      })
+      loader.load(
+        url,
+        (gltf) => resolve(gltf.scene),
+        undefined,
+        () => resolve(null)
+      )
+    })
+  } catch {
+    return null
+  }
 }
 
 export function buildInstances(scene: THREE.Object3D, maxCount: number, origin = new THREE.Vector3()): InstancedPropSet {
@@ -33,6 +43,7 @@ export function buildInstances(scene: THREE.Object3D, maxCount: number, origin =
   scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return
     const material = object.material
+    applySway(material)
     const mesh = new THREE.InstancedMesh(object.geometry, material, maxCount)
     mesh.castShadow = true
     mesh.receiveShadow = true
@@ -46,6 +57,7 @@ export function buildInstances(scene: THREE.Object3D, maxCount: number, origin =
     group.add(mesh)
   })
 
+  const instanceMatrix = new THREE.Matrix4()
   return {
     group,
     maxCount,
@@ -56,8 +68,8 @@ export function buildInstances(scene: THREE.Object3D, maxCount: number, origin =
       dummy.scale.setScalar(scale)
       dummy.updateMatrix()
       for (const record of records) {
-        const matrix = dummy.matrix.clone().multiply(record.localMatrix)
-        record.mesh.setMatrixAt(index, matrix)
+        instanceMatrix.copy(dummy.matrix).multiply(record.localMatrix)
+        record.mesh.setMatrixAt(index, instanceMatrix)
         record.mesh.instanceMatrix.needsUpdate = true
       }
     },

@@ -262,6 +262,16 @@ export class RoadChunks {
     return geometry
   }
 
+  private riverDepth(s: number, lateral: number): number {
+    const cycle = 3000
+    const half = cycle / 2
+    const distance = Math.abs(((s + half) % cycle) - half)
+    if (distance > 85 || Math.abs(lateral) < 8.2) return 0
+    const longitudinal = 1 - Math.min(1, Math.max(0, (distance - 38) / 47))
+    const bank = Math.min(1, Math.max(0, (Math.abs(lateral) - 8.2) / 7))
+    return -4 * longitudinal * bank
+  }
+
   private rewriteChunk(chunk: { mesh: THREE.Mesh; decal: THREE.Mesh; geometry: THREE.BufferGeometry; start: number }, start: number): void {
     chunk.start = start
     const origin = this.road.sample(start)
@@ -281,7 +291,7 @@ export class RoadChunks {
         positions.setXYZ(
           vertex,
           sample.x + normalX * lateral - origin.x,
-          sample.y + bankingLift + edgeLift + shoulderLift - origin.y,
+          sample.y + bankingLift + edgeLift + shoulderLift + this.riverDepth(s, lateral) - origin.y,
           sample.z + normalZ * lateral - origin.z
         )
         uvs.setXY(vertex, roadXToU(lateral), row / (ROWS - 1))
@@ -311,7 +321,7 @@ export class RoadChunks {
   setWetness(wet: number): void {
     this.asphaltMaterial.roughness = 0.88 - wet * 0.62
     const shade = 1 - wet * 0.22
-    const asphaltShade = 0.68 * shade
+    const asphaltShade = 0.52 * shade
     this.asphaltMaterial.color.setRGB(asphaltShade, asphaltShade, asphaltShade)
     this.terrainMaterial.roughness = 0.96 - wet * 0.25
   }

@@ -3,6 +3,7 @@ import { MIX_URL } from "@/config"
 import type { EngineUiState, TruckEngine } from "@/engine/engine"
 import { KeyHints } from "./KeyHints"
 import { QuickToggles } from "./QuickToggles"
+import { SpeedPlate } from "./SpeedPlate"
 
 const CLEAN_MODE = new URLSearchParams(window.location.search).get("clean") === "1"
 
@@ -29,6 +30,7 @@ export function Hud({ engine, state }: HudProps) {
       </button> : null}
       {state.keyHintsOpen ? <KeyHints /> : null}
       {!CLEAN_MODE ? <QuickToggles engine={engine} state={state} /> : null}
+      {!CLEAN_MODE ? <SpeedPlate speedKmh={state.speedKmh} rpm={state.rpm} gearLabel={state.gearLabel} cruiseTargetKmh={state.cruiseTargetKmh} indicator={state.indicator} /> : null}
     </div>
   )
 }

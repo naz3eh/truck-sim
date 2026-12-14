@@ -58,6 +58,75 @@ function makeBeamMaterial(): THREE.ShaderMaterial {
   })
 }
 
+class BeamDust {
+  readonly points: THREE.Points
+  private readonly positions = new Float32Array(150 * 3)
+  private count = 150
+
+  constructor(parent: THREE.Object3D) {
+    for (let i = 0; i < 150; i += 1) this.reset(i, true)
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage))
+    const material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        opacity: { value: 0 },
+        color: { value: new THREE.Color(0xffe5b0) },
+      },
+      vertexShader: `
+        varying float vFade;
+        void main() {
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          float distanceToBeam = abs(position.x) / max(1.0, abs(position.z) * 0.12);
+          vFade = clamp(1.25 - distanceToBeam, 0.0, 1.0) * smoothstep(-46.0, -4.0, position.z);
+          gl_PointSize = 16.0 / max(1.0, -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float opacity;
+        uniform vec3 color;
+        varying float vFade;
+        void main() {
+          vec2 centred = gl_PointCoord - 0.5;
+          float circle = smoothstep(0.5, 0.05, length(centred));
+          gl_FragColor = vec4(color, opacity * vFade * circle);
+        }
+      `,
+    })
+    this.points = new THREE.Points(geometry, material)
+    this.points.frustumCulled = false
+    parent.add(this.points)
+  }
+
+  private reset(index: number, initial = false): void {
+    const z = initial ? -4 - Math.random() * 38 : -38 - Math.random() * 5
+    const spread = Math.max(0.5, Math.abs(z) * 0.09)
+    this.positions[index * 3] = (Math.random() - 0.5) * spread * 2
+    this.positions[index * 3 + 1] = 0.35 + Math.random() * 3.2
+    this.positions[index * 3 + 2] = z
+  }
+
+  setCount(count: number): void {
+    this.count = Math.max(0, Math.min(150, Math.floor(count)))
+    for (let i = this.count; i < 150; i += 1) this.positions[i * 3 + 1] = -1000
+  }
+
+  update(dt: number, speed: number, opacity: number): void {
+    for (let i = 0; i < this.count; i += 1) {
+      const zIndex = i * 3 + 2
+      this.positions[zIndex] += Math.max(2, speed) * dt * 0.82
+      if (this.positions[zIndex] > -1) this.reset(i)
+    }
+    ;(this.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true
+    const material = this.points.material as THREE.ShaderMaterial
+    material.uniforms.opacity.value = opacity
+    this.points.visible = opacity > 0.01 && this.count > 0
+  }
+}
+
 export class LightingRig {
   readonly hemisphere: THREE.HemisphereLight
   readonly ambient: THREE.AmbientLight
@@ -68,6 +137,7 @@ export class LightingRig {
   readonly beamLeft: THREE.Mesh
   readonly beamRight: THREE.Mesh
   readonly groundPool: THREE.Mesh
+  readonly beamDust: BeamDust
   headlightsOn = true
   highBeam = false
   nightBlend = 0
@@ -136,6 +206,7 @@ export class LightingRig {
     this.groundPool.rotation.x = -Math.PI / 2
     this.groundPool.position.set(0, 0.035, -22)
     vehicleRig.add(this.groundPool)
+    this.beamDust = new BeamDust(vehicleRig)
 
     for (let i = 0; i < 4; i += 1) {
       const point = new THREE.PointLight(0xffb347, 900, 40, 2)
@@ -163,6 +234,10 @@ export class LightingRig {
     this.headlightRight.castShadow = false
   }
 
+  configureDust(count: number): void {
+    this.beamDust.setCount(count)
+  }
+
   updateSunShadowTarget(rigPosition: THREE.Vector3): void {
     if (!this.sun.castShadow) return
     const width = this.sun.shadow.camera.right - this.sun.shadow.camera.left
@@ -181,7 +256,7 @@ export class LightingRig {
     this.highBeam = high
   }
 
-  update(dt: number, dayBlend: number, goldenBlend: number, nightBlend: number, rainWet: number, acceleration: number, time = 0): void {
+  update(dt: number, dayBlend: number, goldenBlend: number, nightBlend: number, rainWet: number, acceleration: number, time = 0, speed = 0): void {
     this.nightBlend = nightBlend
     const darkBlend = Math.min(1, nightBlend + goldenBlend * 0.55)
     this.hemisphere.intensity = dayBlend * 1.05 + goldenBlend * 0.42 + nightBlend * 0.08
@@ -224,6 +299,7 @@ export class LightingRig {
     }
     this.beamLeft.scale.z = this.highBeam ? 1.5 : 1
     this.beamRight.scale.z = this.highBeam ? 1.5 : 1
+    this.beamDust.update(dt, speed, this.headlightsOn ? darkBlend * (0.3 + rainWet * 0.3) : 0)
     ;(this.groundPool.material as THREE.MeshBasicMaterial).opacity = this.headlightsOn ? (0.28 + rainWet * 0.12) * darkBlend : 0
   }
 
