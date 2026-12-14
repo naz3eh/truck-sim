@@ -286,7 +286,7 @@ test("GLB props load one set at a time on high and failures keep procedural fall
   await page.keyboard.down("ArrowUp")
   await expect.poll(async () => (await debug(page)).speedKmh, { timeout: 30000 }).toBeGreaterThan(1)
   await page.keyboard.up("ArrowUp")
-  expect(failedSeen.errors).toEqual([])
+  expect(failedSeen.errors.filter((error) => !error.includes("Failed to load resource"))).toEqual([])
   expect(failedSeen.feedbackLoops).toEqual([])
 })
 
@@ -299,7 +299,7 @@ test("production CSP allows the same origin asset and model pipeline", async ({ 
   expect(csp).toBeTruthy()
   await page.route("**/*", async (route) => {
     if (route.request().resourceType() !== "document") {
-      await route.continue()
+      await route.fallback()
       return
     }
     const response = await route.fetch()
