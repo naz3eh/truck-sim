@@ -73,6 +73,12 @@ export function buildInstances(scene: THREE.Object3D, maxCount: number, origin =
   scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return
     const material = object.material
+    if (!Array.isArray(material) && material.transparent && /leaf|leaves|grass|shrub/i.test(material.name)) {
+      material.alphaTest = Math.max(material.alphaTest, 0.32)
+      material.transparent = false
+      material.opacity = 1
+      material.depthWrite = true
+    }
     const key = Array.isArray(material) ? `array_${object.uuid}` : material.uuid
     let bucket = buckets.get(key)
     if (!bucket) {
