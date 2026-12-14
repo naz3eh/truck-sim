@@ -74,7 +74,7 @@ export function buildInstances(scene: THREE.Object3D, maxCount: number, origin =
     if (!(object instanceof THREE.Mesh)) return
     const material = object.material
     if (!Array.isArray(material) && material.transparent && /leaf|leaves|grass|shrub/i.test(material.name)) {
-      material.alphaTest = Math.max(material.alphaTest, 0.32)
+      material.alphaTest = Math.max(material.alphaTest, 0.15)
       material.transparent = false
       material.opacity = 1
       material.depthWrite = true

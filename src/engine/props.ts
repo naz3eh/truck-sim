@@ -109,7 +109,7 @@ interface LodCounts {
 }
 
 const LOD_NEAR_DISTANCE = 60
-const TREE_HIGH_DETAIL_DISTANCE = 16
+const TREE_HIGH_DETAIL_DISTANCE = 30
 const SMALL_LOD_NEAR_DISTANCE = 12
 
 function makeUtilityImpostorGeometry(): THREE.BufferGeometry {

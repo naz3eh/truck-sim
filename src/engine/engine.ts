@@ -327,7 +327,7 @@ export class TruckEngine {
     }
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.35, 0.5, 1.0)
     this.motionBlurPass = new ShaderPass(MotionBlurShader)
-    this.bokehPass = new BokehPass(this.scene, this.cameraController.camera, { focus: 18, aperture: 0.012, maxblur: 0.006 })
+    this.bokehPass = new BokehPass(this.scene, this.cameraController.camera, { focus: 18, aperture: 0.005, maxblur: 0.0035 })
     const outputPass = new OutputPass()
     this.smaaPass = new SMAAPass()
     this.finishPass = new ShaderPass(FinishShader)
@@ -916,7 +916,7 @@ export class TruckEngine {
       const speed = snapshot.speed
       const shoulder = Math.abs(snapshot.x) > 7.1 || snapshot.scraping
       if (shoulder) {
-        this.emitParticles("tyreDustAccumulator", 18 + speed * 2.1, dt, () => {
+        this.emitParticles("tyreDustAccumulator", 13 + speed * 1.3, dt, () => {
           const side = Math.random() < 0.5 ? -1 : 1
           this.particles.emit(
             side * 1.05 + (Math.random() - 0.5) * 0.25,
@@ -925,13 +925,13 @@ export class TruckEngine {
             (Math.random() - 0.5) * 1.5,
             0.7 + Math.random() * 1.2,
             speed * (0.72 + Math.random() * 0.22),
-            1.5,
-            10 + Math.random() * 8,
-            28,
-            0.74,
-            0.62,
-            0.42,
-            0.48
+            1.4,
+            7 + Math.random() * 5,
+            18,
+            0.4,
+            0.32,
+            0.21,
+            0.42
           )
         })
       }
@@ -1322,6 +1322,16 @@ export class TruckEngine {
       },
       resetFrameStats() {
         engine.frameTimes = []
+      },
+      setDebugFeature(name: "gtao" | "motionBlur" | "shadows" | "particles", enabled: boolean) {
+        if (name === "gtao") engine.gtaoPass.enabled = enabled && engine.quality.settings.gtao
+        else if (name === "motionBlur") engine.motionBlurPass.enabled = enabled && engine.quality.settings.motionBlur
+        else if (name === "shadows") {
+          engine.lighting.configureSunShadows(enabled ? engine.quality.settings.shadowMap : 0)
+          engine.lighting.configureHeadlightShadows(enabled && engine.quality.settings.headlightShadows)
+        } else if (name === "particles") {
+          engine.particles.setCap(enabled ? engine.quality.settings.particleCap : 0)
+        }
       },
     }
   }
