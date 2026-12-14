@@ -952,6 +952,92 @@ export class TruckEngine {
     }
   }
 
+  private probeSample(includeMirror: boolean): { calls: number; triangles: number } {
+    this.renderer.info.reset()
+    if (includeMirror) this.mirrors.renderProbe()
+    this.composer.render()
+    return {
+      calls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+    }
+  }
+
+  private measureRenderBreakdown(): Record<string, { calls: number; triangles: number }> {
+    const subtract = (before: { calls: number; triangles: number }, after: { calls: number; triangles: number }) => ({
+      calls: before.calls - after.calls,
+      triangles: before.triangles - after.triangles,
+    })
+    const hiddenRestores: Array<() => void> = []
+    const hide = (object: THREE.Object3D): void => {
+      const visible = object.visible
+      object.visible = false
+      hiddenRestores.push(() => {
+        object.visible = visible
+      })
+    }
+    const mirrorMode = this.mirrors.mode
+    const gtaoEnabled = this.gtaoPass.enabled
+    const shadowMap = this.quality.settings.shadowMap
+    const headlightShadows = this.quality.settings.headlightShadows
+    try {
+      const total = this.probeSample(true)
+      this.mirrors.setMode("off")
+      const withoutMirrors = this.probeSample(false)
+
+      this.gtaoPass.enabled = false
+      const withoutGtao = this.probeSample(false)
+
+      this.lighting.configureSunShadows(0)
+      this.lighting.configureHeadlightShadows(false)
+      const withoutShadows = this.probeSample(false)
+
+      const glbMeshes: THREE.Object3D[] = []
+      this.props.group.traverse((object) => {
+        if (object.userData.h90GlbProp) glbMeshes.push(object)
+      })
+      for (const object of glbMeshes) hide(object)
+      const withoutGlb = this.probeSample(false)
+
+      hide(this.props.group)
+      const withoutProceduralProps = this.probeSample(false)
+
+      hide(this.roadChunks.group)
+      const withoutRoad = this.probeSample(false)
+
+      hide(this.trafficRenderer.group)
+      const withoutTraffic = this.probeSample(false)
+
+      hide(this.signs.group)
+      hide(this.environmentFeatures.group)
+      hide(this.ambientLife.group)
+      const withoutFeatures = this.probeSample(false)
+
+      hide(this.cab.group)
+      const withoutCab = this.probeSample(false)
+
+      return {
+        total,
+        mirrorPass: subtract(total, withoutMirrors),
+        gtaoPass: subtract(withoutMirrors, withoutGtao),
+        shadowPasses: subtract(withoutGtao, withoutShadows),
+        glbPropsMain: subtract(withoutShadows, withoutGlb),
+        proceduralPropsMain: subtract(withoutGlb, withoutProceduralProps),
+        roadTerrainMain: subtract(withoutProceduralProps, withoutRoad),
+        trafficMain: subtract(withoutRoad, withoutTraffic),
+        signsFeaturesAmbientMain: subtract(withoutTraffic, withoutFeatures),
+        cabMain: subtract(withoutFeatures, withoutCab),
+        skyAndPost: withoutCab,
+      }
+    } finally {
+      for (const restore of hiddenRestores.reverse()) restore()
+      this.lighting.configureSunShadows(shadowMap)
+      this.lighting.configureHeadlightShadows(headlightShadows)
+      this.gtaoPass.enabled = gtaoEnabled
+      this.mirrors.setMode(mirrorMode)
+      this.renderer.info.reset()
+    }
+  }
+
   private updateStore(dt: number, snapshot: WorldSnapshot, radioState: RadioState): void {
     this.storeTimer += dt
     if (this.storeTimer < 0.1) return
@@ -1073,6 +1159,9 @@ export class TruckEngine {
           render: { calls: engine.renderer.info.render.calls, triangles: engine.renderer.info.render.triangles },
           memory: { geometries: engine.renderer.info.memory.geometries, textures: engine.renderer.info.memory.textures },
         }
+      },
+      renderBreakdown() {
+        return engine.measureRenderBreakdown()
       },
       get audioState() {
         return engine.audio.context?.state ?? "missing"

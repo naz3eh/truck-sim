@@ -74,6 +74,13 @@ export class MirrorSystem {
     }
   }
 
+  renderProbe(): void {
+    if (this.mode === "off") return
+    this.ensureTargets()
+    if (!this.leftTarget) return
+    this.renderMirror(this.leftCamera, this.leftQuad, this.leftTarget, -1)
+  }
+
   update(now: number): void {
     if (this.mode === "off") return
     this.ensureTargets()

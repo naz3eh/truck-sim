@@ -45,6 +45,7 @@ export function buildInstances(scene: THREE.Object3D, maxCount: number, origin =
     const material = object.material
     applySway(material)
     const mesh = new THREE.InstancedMesh(object.geometry, material, maxCount)
+    mesh.userData.h90GlbProp = true
     mesh.castShadow = true
     mesh.receiveShadow = true
     mesh.frustumCulled = false
