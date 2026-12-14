@@ -17,6 +17,8 @@ export class MirrorSystem {
   private readonly rightCamera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 3600)
   private readonly leftPosition = new THREE.Vector3()
   private readonly rightPosition = new THREE.Vector3()
+  private readonly excludedObjects: readonly THREE.Object3D[]
+  private readonly dynamicExclusions: readonly THREE.Object3D[]
   private lastLeft = 0
   private lastRight = 0
 
@@ -25,13 +27,17 @@ export class MirrorSystem {
     scene: THREE.Scene,
     rig: THREE.Group,
     leftQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>,
-    rightQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+    rightQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>,
+    excludedObjects: readonly THREE.Object3D[] = [],
+    dynamicExclusions: readonly THREE.Object3D[] = []
   ) {
     this.renderer = renderer
     this.scene = scene
     this.rig = rig
     this.leftQuad = leftQuad
     this.rightQuad = rightQuad
+    this.excludedObjects = excludedObjects
+    this.dynamicExclusions = dynamicExclusions
   }
 
   setMode(mode: "off" | "low" | "high"): void {
@@ -114,17 +120,29 @@ export class MirrorSystem {
     const rightVisible = this.rightQuad.visible
     const cabGroup = this.leftQuad.parent
     const cabVisible = cabGroup?.visible ?? true
+    const hidden: Array<{ object: THREE.Object3D; visible: boolean }> = []
+    const hide = (object: THREE.Object3D) => {
+      if (!object.visible || hidden.some((entry) => entry.object === object)) return
+      hidden.push({ object, visible: object.visible })
+      object.visible = false
+    }
     this.leftQuad.visible = false
     this.rightQuad.visible = false
     if (cabGroup) cabGroup.visible = false
+    for (const object of this.excludedObjects) hide(object)
+    for (const object of this.dynamicExclusions) if (object.userData.mirrorHidden) hide(object)
     const shadowAutoUpdate = this.renderer.shadowMap.autoUpdate
     this.renderer.shadowMap.autoUpdate = false
-    this.renderer.setRenderTarget(target)
-    this.renderer.render(this.scene, camera)
-    this.renderer.setRenderTarget(previousTarget)
-    this.renderer.shadowMap.autoUpdate = shadowAutoUpdate
-    if (cabGroup) cabGroup.visible = cabVisible
-    this.leftQuad.visible = leftVisible
-    this.rightQuad.visible = rightVisible
+    try {
+      this.renderer.setRenderTarget(target)
+      this.renderer.render(this.scene, camera)
+      this.renderer.setRenderTarget(previousTarget)
+    } finally {
+      this.renderer.shadowMap.autoUpdate = shadowAutoUpdate
+      for (const entry of hidden.reverse()) entry.object.visible = entry.visible
+      if (cabGroup) cabGroup.visible = cabVisible
+      this.leftQuad.visible = leftVisible
+      this.rightQuad.visible = rightVisible
+    }
   }
 }

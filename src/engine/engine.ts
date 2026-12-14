@@ -257,7 +257,16 @@ export class TruckEngine {
       this.sky.setHdri(environment.texture)
       this.lighting.setSunDirection(environment.sunDirection)
     })
-    this.mirrors = new MirrorSystem(this.renderer, this.scene, this.rig, this.cab.mirrorLeft, this.cab.mirrorRight)
+    this.mirrors = new MirrorSystem(
+      this.renderer,
+      this.scene,
+      this.rig,
+      this.cab.mirrorLeft,
+      this.cab.mirrorRight,
+      [this.particles.points, this.ambientLife.group, this.signs.group, this.environmentFeatures.group, this.lighting.beamLeft, this.lighting.beamRight, this.lighting.beamDust.points, this.lighting.groundPool],
+      this.props.mirrorExclusions
+    )
+    this.props.mirrorExclusions.push(...this.trafficRenderer.roots())
     this.cameraController.camera.add(this.windshieldRain.overlay)
 
     const renderPass = new RenderPass(this.scene, this.cameraController.camera)
@@ -268,14 +277,34 @@ export class TruckEngine {
     const gtaoRender = this.gtaoPass.render.bind(this.gtaoPass)
     this.gtaoPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
       const hidden: THREE.Object3D[] = []
-      for (const object of [this.sky.group, this.lighting.beamLeft, this.lighting.beamRight, this.lighting.groundPool, this.lighting.beamDust.points, this.cab.mirrorLeft, this.cab.mirrorRight, this.windshieldRain.overlay, this.particles.points, this.ambientLife.birds]) {
+      for (const object of [this.sky.group, this.lighting.beamLeft, this.lighting.beamRight, this.lighting.groundPool, this.lighting.beamDust.points, this.cab.group, this.windshieldRain.overlay, this.particles.points, this.ambientLife.group, this.signs.group, this.environmentFeatures.group]) {
         if (object.visible) {
           object.visible = false
           hidden.push(object)
         }
       }
+      const trafficSwaps: Array<{ detailed: THREE.Object3D; low: THREE.Object3D }> = []
+      for (const object of this.trafficRenderer.roots()) {
+        if (object.userData.skipGtao && object.visible) {
+          object.visible = false
+          hidden.push(object)
+        } else if (object.visible) {
+          const detailed = object.children[0]
+          const low = object.children[1]
+          if (detailed?.visible && low) {
+            detailed.visible = false
+            low.visible = true
+            trafficSwaps.push({ detailed, low })
+          }
+        }
+      }
       this.scene.traverse((object) => {
         if (!(object instanceof THREE.Mesh) || !object.visible || hidden.includes(object)) return
+        if (object.userData.skipGtao) {
+          object.visible = false
+          hidden.push(object)
+          return
+        }
         const materials = Array.isArray(object.material) ? object.material : [object.material]
         const additiveOrGlass = materials.some((material) => material.blending === THREE.AdditiveBlending || (material.transparent && material.depthWrite === false))
         if (additiveOrGlass) {
@@ -289,6 +318,10 @@ export class TruckEngine {
         gtaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive)
       } finally {
         renderer.shadowMap.autoUpdate = shadowAutoUpdate
+        for (const swap of trafficSwaps) {
+          swap.detailed.visible = true
+          swap.low.visible = false
+        }
         for (const object of hidden) object.visible = true
       }
     }
@@ -651,10 +684,12 @@ export class TruckEngine {
     const loadNext = (index: number) => {
       if (this.disposed || index >= order.length) return
       const id = order[index]
-      void loadPropSet(`/models/${id}.glb`).then((scene) => {
+      const lowPromise = id === "modular_electricity_poles" ? Promise.resolve(null) : loadPropSet(`/models/lod/${id}.glb`)
+      const midPromise = id.startsWith("island_tree") ? loadPropSet(`/models/mid/${id}.glb`) : Promise.resolve(null)
+      void Promise.all([loadPropSet(`/models/${id}.glb`), lowPromise, midPromise]).then(([scene, lodScene, midScene]) => {
         if (this.disposed) return
         if (scene) {
-          this.props.installGlbSet(id, scene)
+          this.props.installGlbSet(id, scene, lodScene, midScene)
           this.propsLoaded += 1
         } else {
           this.propsFailed += 1
@@ -775,7 +810,7 @@ export class TruckEngine {
     this.signs.update(this.world.vehicle.s, this.headlightsOn)
     this.environmentFeatures.update(this.world.vehicle.s, dt)
     this.ambientLife.update(dt, this.world.vehicle.s, this.dayBlend, this.goldenBlend, this.nightBlend)
-    this.trafficRenderer.update(snapshot.trafficSame, snapshot.trafficOncoming, this.quality.settings.trafficCount, dt, this.nightBlend > 0.35 || this.goldenBlend > 0.55 || this.wetness > 0.3, now)
+    this.trafficRenderer.update(snapshot.trafficSame, snapshot.trafficOncoming, this.quality.settings.trafficCount, dt, this.nightBlend > 0.35 || this.goldenBlend > 0.55 || this.wetness > 0.3, now, this.world.vehicle.s)
     this.cameraController.update(dt, snapshot, visualS)
     updateVehicleWheels(this.playerTruck, snapshot.speed, dt, snapshot.steering)
     setVehicleLamps(this.playerTruck, {
@@ -796,6 +831,8 @@ export class TruckEngine {
     }
     this.lighting.setHeadlights(this.headlightsOn)
     this.lighting.setHighBeam(this.highBeam)
+    const darkEnoughForHeadlightShadows = this.nightBlend + this.goldenBlend * 0.55 > 0.25
+    this.lighting.configureHeadlightShadows(this.quality.settings.headlightShadows && this.headlightsOn && darkEnoughForHeadlightShadows)
     this.lighting.update(dt, this.dayBlend, this.goldenBlend, this.nightBlend, this.wetness, snapshot.acceleration, now, snapshot.speed)
     this.lighting.updateSunShadowTarget(this.rig.position)
     for (let i = 0; i < 4; i += 1) {
@@ -1163,6 +1200,20 @@ export class TruckEngine {
       renderBreakdown() {
         return engine.measureRenderBreakdown()
       },
+      glbStats() {
+        const rows: Record<string, { calls: number; triangles: number; instances: number }> = {}
+        engine.props.group.traverse((object) => {
+          if (!(object instanceof THREE.InstancedMesh) || !object.userData.h90GlbProp) return
+          const id = String(object.userData.propId ?? "unknown")
+          const row = rows[id] ?? { calls: 0, triangles: 0, instances: 0 }
+          const geometryTriangles = Math.floor((object.geometry.index ? object.geometry.index.count : object.geometry.attributes.position?.count ?? 0) / 3)
+          row.calls += object.count > 0 && object.visible ? 1 : 0
+          row.instances += object.count
+          row.triangles += geometryTriangles * object.count
+          rows[id] = row
+        })
+        return rows
+      },
       get audioState() {
         return engine.audio.context?.state ?? "missing"
       },
@@ -1200,6 +1251,9 @@ export class TruckEngine {
       },
       get particleCount() {
         return engine.particles.activeCount
+      },
+      get vehicleS() {
+        return engine.world.vehicle.s
       },
       vehicleStats() {
         const measure = (group: THREE.Group) => {

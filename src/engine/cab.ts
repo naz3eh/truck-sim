@@ -1,4 +1,5 @@
 import * as THREE from "three"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { WorldSnapshot } from "@/sim/world"
 import { DeckDisplay, type DeckDisplayState } from "./deckDisplay"
 import { GaugeCluster } from "./gauges"
@@ -113,6 +114,21 @@ function box(width: number, height: number, depth: number, material: THREE.Mater
   return mesh
 }
 
+function boxPart(width: number, height: number, depth: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.BoxGeometry {
+  const geometry = new THREE.BoxGeometry(width, height, depth)
+  geometry.rotateX(rx)
+  geometry.rotateY(ry)
+  geometry.rotateZ(rz)
+  geometry.translate(x, y, z)
+  return geometry
+}
+
+function mergedMesh(parts: THREE.BufferGeometry[], material: THREE.Material): THREE.Mesh {
+  const merged = mergeGeometries(parts, false)
+  for (const part of parts) part.dispose()
+  return new THREE.Mesh(merged, material)
+}
+
 export class CabInterior {
   readonly group = new THREE.Group()
   readonly gauges = new GaugeCluster()
@@ -125,7 +141,8 @@ export class CabInterior {
   private readonly nimbuGroup = new THREE.Group()
   private readonly reelLeft: THREE.Mesh
   private readonly reelRight: THREE.Mesh
-  private readonly fringe: THREE.Mesh[] = []
+  private readonly fringeMesh: THREE.InstancedMesh
+  private readonly fringeCount = 24
   private readonly wiperLeftPivot = new THREE.Group()
   private readonly wiperRightPivot = new THREE.Group()
   private readonly dummy = new THREE.Object3D()
@@ -190,16 +207,14 @@ export class CabInterior {
     this.group.add(this.dashGlow)
 
     const wheelMaterial = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.68, bumpMap: rubberGrain, bumpScale: 0.018 })
-    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.024, 10, 40), wheelMaterial)
-    const spokeGeometry = new THREE.BoxGeometry(0.026, 0.22, 0.025)
+    const wheelParts: THREE.BufferGeometry[] = [new THREE.TorusGeometry(0.235, 0.024, 10, 40)]
     for (const rotation of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
-      const spoke = new THREE.Mesh(spokeGeometry, wheelMaterial)
-      spoke.position.y = -0.1
-      const holder = new THREE.Group()
-      holder.rotation.z = rotation
-      holder.add(spoke)
-      this.wheelGroup.add(holder)
+      const spoke = new THREE.BoxGeometry(0.026, 0.22, 0.025)
+      spoke.translate(0, -0.1, 0)
+      spoke.rotateZ(rotation)
+      wheelParts.push(spoke)
     }
+    const wheel = mergedMesh(wheelParts, wheelMaterial)
     const hornPad = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 24), blackMaterial)
     hornPad.rotation.x = Math.PI / 2
     this.wheelGroup.add(wheel, hornPad)
@@ -208,14 +223,14 @@ export class CabInterior {
     this.group.add(this.wheelGroup)
 
     const pillarMaterial = new THREE.MeshStandardMaterial({ color: 0x242932, roughness: 0.72 })
-    const leftPillar = box(0.02, 1.52, 0.03, pillarMaterial, -1.58, 2.24, -1.34)
-    const rightPillar = box(0.02, 1.52, 0.03, pillarMaterial, 1.58, 2.24, -1.34)
-    leftPillar.rotation.z = -0.12
-    rightPillar.rotation.z = 0.12
-    const roof = box(8.0, 0.06, 2.4, pillarMaterial, 0, 3.22, -0.2)
-    const windshieldHeader = box(8.0, 0.2, 0.07, pillarMaterial, 0, 3.09, -1.4)
+    const pillars = mergedMesh([
+      boxPart(0.02, 1.52, 0.03, -1.58, 2.24, -1.34, 0, 0, -0.12),
+      boxPart(0.02, 1.52, 0.03, 1.58, 2.24, -1.34, 0, 0, 0.12),
+      boxPart(8.0, 0.06, 2.4, 0, 3.22, -0.2),
+      boxPart(8.0, 0.2, 0.07, 0, 3.09, -1.4),
+    ], pillarMaterial)
     const visor = box(2.05, 0.022, 0.065, lowerMaterial, 0, 3.0, -1.39)
-    this.group.add(leftPillar, rightPillar, roof, windshieldHeader, visor)
+    this.group.add(pillars, visor)
     const sunStrip = new THREE.Mesh(
       new THREE.PlaneGeometry(3.18, 0.34),
       new THREE.MeshBasicMaterial({ map: makeSunStripTexture(), transparent: true, depthWrite: false, opacity: 0.72 })
@@ -227,13 +242,18 @@ export class CabInterior {
     this.group.add(sunStrip, dirtLayer)
 
     const fringeColors = [0xd94d35, 0xeab43e, 0x2c8273, 0xe7dbc0]
-    for (let i = 0; i < 24; i += 1) {
-      const color = fringeColors[i % fringeColors.length]
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.019, 0.03, 0.008), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.18, roughness: 0.86 }))
-      strip.position.set(-1.04 + i * 0.09, 2.965, -1.36)
-      this.fringe.push(strip)
-      this.group.add(strip)
+    this.fringeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.019, 0.03, 0.008), new THREE.MeshBasicMaterial({ color: 0xffffff }), this.fringeCount)
+    for (let i = 0; i < this.fringeCount; i += 1) {
+      const color = new THREE.Color(fringeColors[i % fringeColors.length])
+      this.fringeMesh.setColorAt(i, color)
+      this.dummy.position.set(-1.04 + i * 0.09, 2.965, -1.36)
+      this.dummy.rotation.set(0, 0, 0)
+      this.dummy.scale.setScalar(1)
+      this.dummy.updateMatrix()
+      this.fringeMesh.setMatrixAt(i, this.dummy.matrix)
     }
+    if (this.fringeMesh.instanceColor) this.fringeMesh.instanceColor.needsUpdate = true
+    this.group.add(this.fringeMesh)
 
     const mirrorMaterial = new THREE.MeshBasicMaterial({ color: 0x080b10 })
     this.mirrorLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), mirrorMaterial)
@@ -243,15 +263,13 @@ export class CabInterior {
     this.mirrorLeft.rotation.y = 0.28
     this.mirrorRight.rotation.y = -0.28
     const armMaterial = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.6, metalness: 0.35 })
-    const leftArm = box(0.02, 0.02, 0.42, armMaterial, -1.5, 1.9, -0.9)
-    const rightArm = box(0.02, 0.02, 0.42, armMaterial, 1.5, 1.9, -0.9)
-    leftArm.rotation.y = -0.38
-    rightArm.rotation.y = 0.38
-    this.group.add(this.mirrorLeft, this.mirrorRight, leftArm, rightArm)
-
-    const handleLeft = box(0.05, 0.34, 0.05, armMaterial, -1.18, 1.55, -0.46)
-    const handleRight = box(0.05, 0.34, 0.05, armMaterial, 1.18, 1.55, -0.46)
-    this.group.add(handleLeft, handleRight)
+    const armsAndHandles = mergedMesh([
+      boxPart(0.02, 0.02, 0.42, -1.5, 1.9, -0.9, 0, -0.38, 0),
+      boxPart(0.02, 0.02, 0.42, 1.5, 1.9, -0.9, 0, 0.38, 0),
+      boxPart(0.05, 0.34, 0.05, -1.18, 1.55, -0.46),
+      boxPart(0.05, 0.34, 0.05, 1.18, 1.55, -0.46),
+    ], armMaterial)
+    this.group.add(this.mirrorLeft, this.mirrorRight, armsAndHandles)
 
     const beadGeometry = new THREE.SphereGeometry(0.014, 8, 6)
     const beadMaterial = new THREE.MeshStandardMaterial({ color: 0xff9f1f, emissive: 0xb34b00, emissiveIntensity: 0.22, roughness: 0.7 })
@@ -263,22 +281,24 @@ export class CabInterior {
     const lemon = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshStandardMaterial({ color: 0xd8c832, roughness: 0.72 }))
     lemon.position.y = -0.3
     this.nimbuGroup.add(thread, lemon)
+    const chilliParts: THREE.BufferGeometry[] = []
     for (let i = 0; i < 5; i += 1) {
-      const chilli = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.075, 8), new THREE.MeshStandardMaterial({ color: 0x1f8b37, roughness: 0.75 }))
-      chilli.position.set(Math.cos((i / 5) * Math.PI * 2) * 0.035, -0.25, Math.sin((i / 5) * Math.PI * 2) * 0.035)
-      chilli.rotation.z = 0.4
-      this.nimbuGroup.add(chilli)
+      const chilli = new THREE.ConeGeometry(0.016, 0.075, 8)
+      chilli.rotateZ(0.4)
+      chilli.translate(Math.cos((i / 5) * Math.PI * 2) * 0.035, -0.25, Math.sin((i / 5) * Math.PI * 2) * 0.035)
+      chilliParts.push(chilli)
     }
+    this.nimbuGroup.add(mergedMesh(chilliParts, new THREE.MeshStandardMaterial({ color: 0x1f8b37, roughness: 0.75 })))
     this.nimbuGroup.position.set(-1.03, 2.02, -0.55)
     this.group.add(this.nimbuGroup)
 
     const wiperMaterial = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.5, metalness: 0.35 })
     const makeWiper = (pivot: THREE.Group, x: number) => {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.38, 0.009), wiperMaterial)
-      arm.position.y = 0.19
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.19, 0.012), wiperMaterial)
-      blade.position.y = 0.35
-      pivot.add(arm, blade)
+      const wiper = mergedMesh([
+        boxPart(0.011, 0.38, 0.009, 0, 0.19, 0),
+        boxPart(0.024, 0.19, 0.012, 0, 0.35, 0),
+      ], wiperMaterial)
+      pivot.add(wiper)
       pivot.position.set(x * 1.45, 1.34, -1.34)
       this.group.add(pivot)
     }
@@ -323,9 +343,14 @@ export class CabInterior {
     this.garlandMesh.instanceMatrix.needsUpdate = true
     this.nimbuGroup.rotation.x = snapshot.nimbu.thetaZ * (reducedMotion ? 0.5 : 1)
     this.nimbuGroup.rotation.z = snapshot.nimbu.thetaX * (reducedMotion ? 0.5 : 1)
-    for (let i = 0; i < this.fringe.length; i += 1) {
-      this.fringe[i].rotation.x = Math.sin(snapshot.time * 4 + i * 0.7) * Math.min(0.18, Math.abs(snapshot.lateralAcceleration) * 0.02) * (reducedMotion ? 0.5 : 1)
+    for (let i = 0; i < this.fringeCount; i += 1) {
+      this.dummy.position.set(-1.04 + i * 0.09, 2.965, -1.36)
+      this.dummy.rotation.set(Math.sin(snapshot.time * 4 + i * 0.7) * Math.min(0.18, Math.abs(snapshot.lateralAcceleration) * 0.02) * (reducedMotion ? 0.5 : 1), 0, 0)
+      this.dummy.scale.setScalar(1)
+      this.dummy.updateMatrix()
+      this.fringeMesh.setMatrixAt(i, this.dummy.matrix)
     }
+    this.fringeMesh.instanceMatrix.needsUpdate = true
     this.wiperLeftPivot.rotation.z = -1.42 + snapshot.wiperAngle * 0.55
     this.wiperRightPivot.rotation.z = 1.42 - snapshot.wiperAngle * 0.55
     ;(this.dashGlow.material as THREE.MeshBasicMaterial).opacity = engineRunning ? 0.16 : 0.07

@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
 import type { TrafficVehicle } from "@/sim/traffic"
-import { buildTruck, setVehicleLamps, updateVehicleWheels, type TruckRole } from "./truckModel"
+import { buildLowTrafficVehicle, buildTruck, setVehicleLamps, updateVehicleWheels, type TruckRole } from "./truckModel"
 
 
 function makePoolTexture(): THREE.CanvasTexture {
@@ -43,56 +43,94 @@ export class TrafficRenderer {
   readonly group = new THREE.Group()
   readonly sameObjects: THREE.Group[] = []
   readonly oncomingObjects: THREE.Group[] = []
+  readonly sameRoots: THREE.Group[] = []
+  readonly oncomingRoots: THREE.Group[] = []
+  private readonly sameLowObjects: THREE.Group[] = []
+  private readonly oncomingLowObjects: THREE.Group[] = []
   private readonly road: RoadPath
 
   constructor(road: RoadPath, sameCount: number, oncomingCount: number) {
     this.road = road
     for (let i = 0; i < sameCount; i += 1) {
-      const object = buildTruck(i % 3 === 0 ? "slowTruck" : i % 3 === 1 ? "fastTruck" : i % 3 === 2 ? "car" : "bus", i)
+      const role = i % 3 === 0 ? "slowTruck" : i % 3 === 1 ? "fastTruck" : i % 3 === 2 ? "car" : "bus"
+      const object = buildTruck(role, i)
       addHeadlightPool(object)
+      const low = buildLowTrafficVehicle(role, i)
+      low.visible = false
+      const root = new THREE.Group()
+      root.add(object, low)
       this.sameObjects.push(object)
-      this.group.add(object)
+      this.sameLowObjects.push(low)
+      this.sameRoots.push(root)
+      this.group.add(root)
     }
     for (let i = 0; i < oncomingCount; i += 1) {
-      const object = buildTruck(i % 2 === 0 ? "bus" : "car", i + 4)
+      const role = i % 2 === 0 ? "bus" : "car"
+      const object = buildTruck(role, i + 4)
       addHeadlightPool(object)
+      const low = buildLowTrafficVehicle(role, i + 4)
+      low.visible = false
+      const root = new THREE.Group()
+      root.add(object, low)
       this.oncomingObjects.push(object)
-      this.group.add(object)
+      this.oncomingLowObjects.push(low)
+      this.oncomingRoots.push(root)
+      this.group.add(root)
     }
   }
 
-  update(same: readonly TrafficVehicle[], oncoming: readonly TrafficVehicle[], maxSame: number, dt = 0, night = false, time = 0): void {
-    this.updateList(this.sameObjects, same, maxSame, false, dt, night, time)
-    this.updateList(this.oncomingObjects, oncoming, Math.max(2, Math.ceil(maxSame * 0.7)), true, dt, night, time)
+  roots(): THREE.Group[] {
+    return [...this.sameRoots, ...this.oncomingRoots]
   }
 
-  private updateList(objects: THREE.Group[], vehicles: readonly TrafficVehicle[], maxCount: number, opposite: boolean, dt: number, night: boolean, time: number): void {
-    for (let i = 0; i < objects.length; i += 1) {
+  update(same: readonly TrafficVehicle[], oncoming: readonly TrafficVehicle[], maxSame: number, dt = 0, night = false, time = 0, playerS = 0): void {
+    this.updateList(this.sameRoots, this.sameObjects, this.sameLowObjects, same, maxSame, false, dt, night, time, playerS)
+    this.updateList(this.oncomingRoots, this.oncomingObjects, this.oncomingLowObjects, oncoming, Math.max(2, Math.ceil(maxSame * 0.7)), true, dt, night, time, playerS)
+  }
+
+  private updateList(roots: THREE.Group[], objects: THREE.Group[], lowObjects: THREE.Group[], vehicles: readonly TrafficVehicle[], maxCount: number, opposite: boolean, dt: number, night: boolean, time: number, playerS: number): void {
+    for (let i = 0; i < roots.length; i += 1) {
+      const root = roots[i]
       const object = objects[i]
+      const low = lowObjects[i]
       const vehicle = vehicles[i]
       if (!vehicle || !vehicle.active || i >= maxCount) {
-        object.visible = false
+        root.visible = false
         continue
       }
-      object.visible = true
+      const relative = vehicle.s - playerS
+      const aheadLimit = opposite ? 340 : 320
+      const behindLimit = opposite ? -80 : -120
+      if (relative > aheadLimit || relative < behindLimit) {
+        root.visible = false
+        continue
+      }
+      root.visible = true
+      const detailed = Math.abs(relative) <= (opposite ? 105 : 85)
+      object.visible = detailed
+      low.visible = !detailed
+      root.userData.mirrorHidden = !detailed
+      root.userData.skipGtao = !detailed
       const sample = this.road.sample(vehicle.s)
       const normalX = -sample.tangentZ
       const normalZ = sample.tangentX
-      object.position.set(sample.x + normalX * vehicle.x, sample.y, sample.z + normalZ * vehicle.x)
-      object.rotation.set(0, Math.atan2(-sample.tangentX, -sample.tangentZ) + (opposite ? Math.PI : 0), sample.banking * 0.4)
-      object.scale.setScalar(vehicle.kind === "car" ? 0.9 : 1)
+      root.position.set(sample.x + normalX * vehicle.x, sample.y, sample.z + normalZ * vehicle.x)
+      root.rotation.set(0, Math.atan2(-sample.tangentX, -sample.tangentZ) + (opposite ? Math.PI : 0), sample.banking * 0.4)
+      root.scale.setScalar(vehicle.kind === "car" ? 0.9 : 1)
       object.userData.kind = roleFor(vehicle)
-      updateVehicleWheels(object, vehicle.speed, dt)
-      setVehicleLamps(object, {
-        night,
-        braking: vehicle.braking,
-        indicator: vehicle.indicator,
-        blinkOn: time % 0.66 < 0.33,
-        headlights: true,
-      })
-      object.traverse((child) => {
-        if (child.userData.headlightPool) (child as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>).material.opacity = night ? 0.12 : 0
-      })
+      if (detailed) {
+        updateVehicleWheels(object, vehicle.speed, dt)
+        setVehicleLamps(object, {
+          night,
+          braking: vehicle.braking,
+          indicator: vehicle.indicator,
+          blinkOn: time % 0.66 < 0.33,
+          headlights: true,
+        })
+        object.traverse((child) => {
+          if (child.userData.headlightPool) (child as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>).material.opacity = night ? 0.12 : 0
+        })
+      }
     }
   }
 }

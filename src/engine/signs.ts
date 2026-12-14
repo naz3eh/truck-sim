@@ -79,7 +79,7 @@ export class SignPool {
       rightPost.castShadow = true
       const crossbar = new THREE.Mesh(new THREE.BoxGeometry(19, 0.22, 0.22), postMaterial)
       crossbar.position.set(0, 7.25, 0.08)
-      crossbar.castShadow = true
+      crossbar.castShadow = false
       group.add(leftPost, rightPost, crossbar)
       this.group.add(group)
       const record: SignRecord = { group, board, canvas, texture, leftPost, rightPost, crossbar, s: 0, slot: i }
@@ -110,7 +110,7 @@ export class SignPool {
       board.position.y = 2.72
       const pole = new THREE.Mesh(speedPoleGeometry, speedPoleMaterial)
       pole.position.y = 1.32
-      pole.castShadow = true
+      pole.castShadow = false
       const group = new THREE.Group()
       group.add(pole, board)
       this.group.add(group)
@@ -257,6 +257,7 @@ export class SignPool {
 
   update(playerS: number, headlightsOn: boolean): void {
     for (const sign of this.speedLimitSigns) {
+      sign.group.visible = sign.s > playerS - 100 && sign.s < playerS + 540
       while (sign.s < playerS - 80) {
         sign.index += this.speedLimitSigns.length
         this.placeSpeedLimitSign(sign)
@@ -270,6 +271,7 @@ export class SignPool {
     }
     for (const sign of this.signs) {
       while (sign.s < playerS - 90) this.place(sign, sign.s + 4200)
+      sign.group.visible = sign.s > playerS - 120 && sign.s < playerS + 560
       const distance = sign.s - playerS
       let intensity = 0.05
       if (headlightsOn && distance > 0 && distance < 90) {

@@ -1,11 +1,11 @@
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
 
-const CHUNK_COUNT = 26
-const CHUNK_LENGTH = 48
-const ROWS = 9
+const CHUNK_COUNT = 7
+const CHUNK_LENGTH = 192
+const ROWS = 17
 const COLS = 14
-const ROW_STEP = 6
+const ROW_STEP = 12
 const OFFSETS = [-36, -7.75, -5.25, -3.5, -1.75, 0, 1.75, 3.5, 5.25, 6.75, 8.25, 13.5, 18.75, 36]
 
 function roadXToU(x: number): number {
@@ -315,6 +315,10 @@ export class RoadChunks {
       while (chunk.start > playerS + 1100) {
         this.rewriteChunk(chunk, chunk.start - this.totalLength)
       }
+      const centerDistance = chunk.start + CHUNK_LENGTH / 2 - playerS
+      const skipGtao = centerDistance > 180 || centerDistance < -80
+      chunk.mesh.userData.skipGtao = skipGtao
+      chunk.decal.userData.skipGtao = skipGtao
     }
   }
 

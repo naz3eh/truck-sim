@@ -168,7 +168,20 @@ function disposeAll(parts: THREE.BufferGeometry[]): void {
   for (const part of parts) part.dispose()
 }
 
-function makeWheelParts(): { tyre: THREE.BufferGeometry; metal: THREE.BufferGeometry } {
+function addVertexColor(geometry: THREE.BufferGeometry, color: number): THREE.BufferGeometry {
+  const count = geometry.attributes.position.count
+  const values = new Float32Array(count * 3)
+  const parsed = new THREE.Color(color)
+  for (let i = 0; i < count; i += 1) {
+    values[i * 3] = parsed.r
+    values[i * 3 + 1] = parsed.g
+    values[i * 3 + 2] = parsed.b
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(values, 3))
+  return geometry
+}
+
+function makeWheelParts(): { tyre: THREE.BufferGeometry; metal: THREE.BufferGeometry; combined: THREE.BufferGeometry } {
   const tyreParts: THREE.BufferGeometry[] = []
   const metalParts: THREE.BufferGeometry[] = []
   const tyre = new THREE.LatheGeometry([
@@ -195,8 +208,12 @@ function makeWheelParts(): { tyre: THREE.BufferGeometry; metal: THREE.BufferGeom
   }
   const tyreGeometry = mergeGeometries(tyreParts, false)
   const metalGeometry = mergeGeometries(metalParts, false)
+  const combined = mergeGeometries([
+    addVertexColor(tyreGeometry.clone(), 0x101010),
+    addVertexColor(metalGeometry.clone(), 0x9fa7ab),
+  ], false)
   disposeAll([...tyreParts, ...metalParts, tyre, rim, hub, lug, tread])
-  return { tyre: tyreGeometry, metal: metalGeometry }
+  return { tyre: tyreGeometry, metal: metalGeometry, combined }
 }
 
 const wheelParts = makeWheelParts()
@@ -206,6 +223,9 @@ const shared = {
   tyreMaterial: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.88, metalness: 0.02 }),
   chrome: new THREE.MeshStandardMaterial({ color: 0xb9c0c4, roughness: 0.15, metalness: 1 }),
   darkMetal: new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.38, metalness: 0.72 }),
+  wheelVertexMaterial: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.24 }),
+  lowVertexMaterial: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.08 }),
+  lowLampVertexMaterial: new THREE.MeshBasicMaterial({ vertexColors: true }),
   shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false }),
   shadowGeometry: new THREE.PlaneGeometry(3.4, 10.5),
 }
@@ -271,11 +291,9 @@ function addLamp(group: THREE.Group, lamps: LampSet, kind: "head" | "tail" | "br
 function addWheel(group: THREE.Group, wheels: Array<{ pivot: THREE.Group; radius: number; front: boolean }>, x: number, z: number, front: boolean, radius = 0.5): void {
   const pivot = new THREE.Group()
   pivot.position.set(x, radius, z)
-  const tyreMesh = new THREE.Mesh(wheelParts.tyre, shared.tyreMaterial)
-  const metalMesh = new THREE.Mesh(wheelParts.metal, shared.chrome)
-  tyreMesh.castShadow = true
-  metalMesh.castShadow = true
-  pivot.add(tyreMesh, metalMesh)
+  const wheelMesh = new THREE.Mesh(wheelParts.combined, shared.wheelVertexMaterial)
+  wheelMesh.castShadow = true
+  pivot.add(wheelMesh)
   group.add(pivot)
   wheels.push({ pivot, radius, front })
 }
@@ -292,7 +310,7 @@ function addChromeParts(group: THREE.Group, parts: THREE.BufferGeometry[]): void
   if (parts.length === 0) return
   const merged = mergeGeometries(parts, false)
   const mesh = new THREE.Mesh(merged, shared.chrome)
-  mesh.castShadow = true
+  mesh.castShadow = false
   group.add(mesh)
   for (const part of parts) part.dispose()
 }
@@ -319,6 +337,7 @@ function buildCar(group: THREE.Group, variant: number, wheels: Array<{ pivot: TH
   group.add(body)
   const glass = glassMaterial()
   const windows = rounded(1.55, 0.46, 1.55, 0.08, glass, 0, 1.1, -0.1)
+  windows.castShadow = false
   windows.scale.z = 0.75
   group.add(windows)
   const mirrorGeometry = new THREE.BoxGeometry(0.08, 0.12, 0.2)
@@ -445,7 +464,7 @@ function buildCargoTruck(group: THREE.Group, role: TruckRole, variant: number, w
   }
   const flaps = mergeGeometries(flapParts, false)
   const flapMesh = new THREE.Mesh(flaps, flapMaterial)
-  flapMesh.castShadow = true
+  flapMesh.castShadow = false
   group.add(flapMesh)
   disposeAll([...flapParts, flapGeometry, tasselGeometry])
 }
@@ -499,6 +518,79 @@ function consolidateLamps(group: THREE.Group, lamps: LampSet): void {
     }
   }
   lamps.glows = bakedGlows
+}
+
+function coloredPart(source: THREE.BufferGeometry, color: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1): THREE.BufferGeometry {
+  return addVertexColor(transformed(source, x, y, z, rx, ry, rz, sx, sy, sz), color)
+}
+
+function mergedColored(parts: THREE.BufferGeometry[], sources: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false)
+  disposeAll([...parts, ...sources])
+  return merged
+}
+
+export function buildLowTrafficVehicle(role: TruckRole, variant = 0): THREE.Group {
+  const group = new THREE.Group()
+  const truckColors = [0xc84432, 0x24788a, 0xd4a128, 0x3f8a76, 0x7d3f9b, 0xdad5c8]
+  const carColors = [0xd9d9d5, 0xaeb4b8, 0x9e2f2f, 0x244f86, 0x111318, 0xb9a982]
+  const bodyParts: THREE.BufferGeometry[] = []
+  const lampParts: THREE.BufferGeometry[] = []
+  const sources: THREE.BufferGeometry[] = []
+  const box = new THREE.BoxGeometry(1, 1, 1)
+  const wheel = new THREE.CylinderGeometry(1, 1, 1, 8, 1)
+  sources.push(box, wheel)
+  const addWheel = (x: number, radius: number, z: number, width: number) => {
+    bodyParts.push(coloredPart(wheel, 0x101010, x, radius, z, 0, 0, Math.PI / 2, radius, width, radius))
+  }
+  const addLamp = (x: number, y: number, z: number, width: number, color: number) => {
+    lampParts.push(coloredPart(box, color, x, y, z, 0, 0, 0, width, 0.14, 0.08))
+  }
+  if (role === "car") {
+    const paint = carColors[variant % carColors.length]
+    bodyParts.push(coloredPart(box, paint, 0, 0.72, 0, 0, 0, 0, 1.85, 0.78, 4.05))
+    bodyParts.push(coloredPart(box, 0x162432, 0, 1.18, -0.15, 0, 0, 0, 1.45, 0.62, 1.9))
+    for (const x of [-0.78, 0.78]) {
+      addWheel(x, 0.34, -1.32, 0.28)
+      addWheel(x, 0.34, 1.32, 0.28)
+      addLamp(x * 0.72, 0.75, -2.05, 0.34, 0xffe5aa)
+      addLamp(x * 0.72, 0.75, 1.98, 0.3, 0xc91616)
+    }
+  } else if (role === "bus") {
+    const accents = [0xb13a2e, 0x266a9e, 0xc58b26]
+    const paint = variant % 2 === 0 ? 0xe5d9b7 : accents[variant % accents.length]
+    bodyParts.push(coloredPart(box, paint, 0, 1.55, 0, 0, 0, 0, 2.55, 2.3, 10.7))
+    bodyParts.push(coloredPart(box, 0x162432, 0, 2.08, -0.4, 0, 0, 0, 2.58, 0.62, 7.2))
+    for (const x of [-1.0, 1.0]) {
+      addWheel(x, 0.48, -3.5, 0.34)
+      addWheel(x, 0.48, 3.25, 0.34)
+      addLamp(x * 0.58, 0.92, -5.42, 0.38, 0xffe5aa)
+      addLamp(x * 0.58, 1.0, 5.42, 0.32, 0xc91616)
+    }
+  } else {
+    const color = truckColors[variant % truckColors.length]
+    bodyParts.push(coloredPart(box, color === 0xdad5c8 ? 0x53613a : color, 0, 2.14, 0.66, 0, 0, 0, 2.78, 2.55, 7.1))
+    bodyParts.push(coloredPart(box, color, 0, 1.58, -4.32, 0, 0, 0, 2.55, 2.18, 2.25))
+    bodyParts.push(coloredPart(box, 0x162432, 0, 1.98, -5.46, 0, 0, 0, 1.9, 0.72, 0.08))
+    for (const x of [-1.05, 1.05]) {
+      addWheel(x, 0.5, -4.42, 0.36)
+      addWheel(x, 0.5, -1.1, 0.36)
+      addWheel(x, 0.5, 2.58, 0.36)
+      addLamp(x * 0.72, 0.96, -5.58, 0.36, 0xffe5aa)
+      addLamp(x * 0.72, 1.02, 4.3, 0.3, 0xc91616)
+    }
+  }
+  const body = new THREE.Mesh(mergedColored(bodyParts, []), shared.lowVertexMaterial)
+  const lamps = new THREE.Mesh(mergedColored(lampParts, sources), shared.lowLampVertexMaterial)
+  group.add(body, lamps)
+  group.traverse((object) => {
+    object.userData.lowTraffic = true
+    if (object instanceof THREE.Mesh) {
+      object.castShadow = false
+      object.receiveShadow = true
+    }
+  })
+  return group
 }
 
 export function buildTruck(role: TruckRole, variant = 0): THREE.Group {
