@@ -25,18 +25,38 @@ const controlRows: Array<[string, string]> = [
 export function StartPanel({ onStart, onStartWithoutRadio }: StartPanelProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [controlsOpen, setControlsOpen] = useState(false)
+  const [keyboardInput, setKeyboardInput] = useState(false)
 
   useEffect(() => {
     buttonRef.current?.focus()
+    // Tab can originate outside the panel after a click on the backdrop.
+    function onKeyDown(event: KeyboardEvent) {
+      if (["Tab", "Enter", " "].includes(event.key) || event.key.startsWith("Arrow")) {
+        setKeyboardInput(true)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
   return (
-    <div className="panel-backdrop start-menu-backdrop" data-testid="start-panel">
+    <div
+      className="panel-backdrop start-menu-backdrop"
+      data-testid="start-panel"
+      data-input={keyboardInput ? "keyboard" : "pointer"}
+      onPointerDownCapture={() => setKeyboardInput(false)}
+    >
       <section className="start-menu" aria-labelledby="start-title">
         <p className="menu-kicker">Indian highway</p>
         <h1 id="start-title">{APP_NAME}</h1>
         <p className="menu-tagline">A long drive in an Indian truck cab, with the 90s on the cassette deck.</p>
-        <div className="menu-actions">
+        <div
+          className="menu-actions"
+          onKeyUp={(event) => {
+            // The global brake handler cancels Space on release, blocking native button clicks.
+            if (event.code === "Space") event.stopPropagation()
+          }}
+        >
           <button ref={buttonRef} type="button" className="start-button" onClick={onStart}>
             <Play size={17} aria-hidden="true" />
             Start Game

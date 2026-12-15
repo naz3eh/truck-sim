@@ -149,18 +149,6 @@
   line-height: 1.45;
 }
 
-.start-button {
-  width: 100%;
-  min-height: 3rem;
-  font-weight: 700;
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.start-button:hover {
-  background: oklch(0.84 0.14 75);
-}
-
 .text-button {
   display: block;
   margin: 0.7rem auto 0;
@@ -245,46 +233,94 @@
   gap: 0.55rem;
 }
 
-.menu-actions .start-button {
-  min-height: 3.35rem;
-  border-radius: 0.45rem;
-  font-size: 0.98rem;
+.menu-actions button {
+  cursor: pointer;
+  transition: background-color 120ms, border-color 120ms, transform 120ms;
+}
+
+.menu-actions button:focus {
+  outline: none;
+}
+
+.start-menu-backdrop[data-input="keyboard"] .menu-actions button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.start-button,
+.menu-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 3.25rem;
+  border-radius: 0.5rem;
+  padding: 0 1.25rem;
+  font-size: 1rem;
+  font-weight: 700;
   letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.start-button {
+  background: var(--primary);
+  color: var(--primary-foreground);
   box-shadow: 0 12px 34px rgb(0 0 0 / 34%);
 }
 
+.start-button:enabled:hover {
+  background: oklch(0.84 0.14 75);
+}
+
 .menu-secondary {
-  display: flex;
-  min-height: 2.6rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 0.45rem;
-  background: rgb(7 10 17 / 54%);
-  color: oklch(0.88 0.02 90);
-  cursor: pointer;
+  border: 1px solid rgb(255 255 255 / 28%);
+  background: rgb(7 10 17 / 45%);
+  color: #f5eee0;
   backdrop-filter: blur(12px);
 }
 
-.menu-secondary:hover {
-  background: rgb(12 17 27 / 72%);
+.menu-secondary:enabled:hover {
+  background: rgb(255 255 255 / 8%);
+  border-color: rgb(255 255 255 / 50%);
 }
 
 .menu-text-button {
   align-self: center;
   border: 0;
-  padding: 0.25rem 0.2rem;
+  min-height: 36px;
+  padding: 0.5rem 0.75rem;
   background: transparent;
-  color: oklch(0.72 0.025 90);
-  cursor: pointer;
-  font-size: 0.82rem;
+  color: oklch(0.86 0.03 90);
+  font-size: 0.9rem;
+  font-weight: 600;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
 }
 
-.menu-text-button:hover {
-  color: oklch(0.9 0.02 90);
+.menu-text-button:enabled:hover {
+  color: #f3b457;
+  text-decoration-thickness: 2px;
+}
+
+.menu-actions button:enabled:active {
+  transform: translateY(1px);
+  background-color: rgb(7 10 17 / 65%);
+}
+
+.menu-actions .start-button:enabled:active {
+  background-color: oklch(0.72 0.14 75);
+}
+
+.menu-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-actions button {
+    transition: none;
+  }
 }
 
 .menu-controls {
