@@ -28,8 +28,6 @@ Development dependencies include Vite, TypeScript, Vitest, Playwright, and ESLin
 | grass_ground texture | Charlotte Baglioni | https://polyhaven.com/a/grass_ground | CC0 1.0 |
 | brown_mud_dry texture set | Rob Tuytel | https://polyhaven.com/a/brown_mud_dry | CC0 1.0 |
 | dry_ground_01 texture | Rob Tuytel | https://polyhaven.com/a/dry_ground_01 | CC0 1.0 |
-| Island Tree 01 | Rob Tuytel and Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
-| Island Tree 02 | Rob Tuytel and Rico Cilliers | https://polyhaven.com/a/island_tree_02 | CC0 1.0 |
 | Modular Electricity Poles | James Ray Cock | https://polyhaven.com/a/modular_electricity_poles | CC0 1.0 |
 | Concrete Road Barrier 02 | Amal Kumar | https://polyhaven.com/a/concrete_road_barrier_02 | CC0 1.0 |
 | Street Lamp 02 | Josh Dean | https://polyhaven.com/a/street_lamp_02 | CC0 1.0 |

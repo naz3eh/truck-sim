@@ -5,8 +5,6 @@ import sys
 from pathlib import Path
 
 IDS = [
-    "island_tree_01",
-    "island_tree_02",
     "modular_electricity_poles",
     "concrete_road_barrier_02",
     "street_lamp_02",
@@ -20,8 +18,6 @@ IDS = [
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "model-src"
 ALPHA_TEXTURES = {
-    "island_tree_01": "island_tree_01_leaves_alpha_1k.jpg",
-    "island_tree_02": "island_tree_02_leaves_alpha_1k.jpg",
     "grass_medium_02": "grass_medium_02_alpha_1k.jpg",
     "shrub_sorrel_01": "shrub_sorrel_01_alpha_1k.jpg",
 }

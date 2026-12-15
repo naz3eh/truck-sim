@@ -672,8 +672,6 @@ export class TruckEngine {
     const order = [
       "street_lamp_02",
       "concrete_road_barrier_02",
-      "island_tree_02",
-      "island_tree_01",
       "modular_electricity_poles",
       "shrub_sorrel_01",
       "grass_medium_02",
@@ -685,11 +683,10 @@ export class TruckEngine {
       if (this.disposed || index >= order.length) return
       const id = order[index]
       const lowPromise = id === "modular_electricity_poles" ? Promise.resolve(null) : loadPropSet(`/models/lod/${id}.glb`)
-      const midPromise = id.startsWith("island_tree") ? loadPropSet(`/models/mid/${id}.glb`) : Promise.resolve(null)
-      void Promise.all([loadPropSet(`/models/${id}.glb`), lowPromise, midPromise]).then(([scene, lodScene, midScene]) => {
+      void Promise.all([loadPropSet(`/models/${id}.glb`), lowPromise]).then(([scene, lodScene]) => {
         if (this.disposed) return
         if (scene) {
-          this.props.installGlbSet(id, scene, lodScene, midScene)
+          this.props.installGlbSet(id, scene, lodScene)
           this.propsLoaded += 1
         } else {
           this.propsFailed += 1
@@ -713,7 +710,6 @@ export class TruckEngine {
     this.lighting.configureHeadlightShadows(settings.headlightShadows)
     this.lighting.configureDust(settings.particleCap >= 256 ? 150 : settings.particleCap > 0 ? 60 : 0)
     this.roadChunks.setNormalMapsEnabled(this.quality.tier !== "low")
-    this.props.setGlbTreeBudget(settings.glbTrees)
     this.particles.setCap(settings.particleCap)
     this.environmentFeatures.setWaterEnabled(settings.water)
     this.ambientLife.setSwitches(settings.animals, settings.birds, settings.plane)
@@ -1254,6 +1250,9 @@ export class TruckEngine {
       },
       get vehicleS() {
         return engine.world.vehicle.s
+      },
+      treeStats() {
+        return engine.props.treeStats()
       },
       vehicleStats() {
         const measure = (group: THREE.Group) => {

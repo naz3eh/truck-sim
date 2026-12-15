@@ -110,8 +110,74 @@ interface LodCounts {
 }
 
 const LOD_NEAR_DISTANCE = 60
-const TREE_HIGH_DETAIL_DISTANCE = 30
 const SMALL_LOD_NEAR_DISTANCE = 12
+
+const TREE_PALETTE = [0x4a5a2a, 0x3d5c2e, 0x6a6a35, 0x2c4527].map((c) => new THREE.Color(c))
+
+function makeTreeTrunkGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  const trunk = new THREE.CylinderGeometry(0.11, 0.23, 3.1, 7)
+  trunk.translate(0, 1.55, 0)
+  trunk.rotateZ(0.05)
+  parts.push(trunk)
+  for (const side of [-1, 1]) {
+    const branch = new THREE.CylinderGeometry(0.04, 0.1, 1.7, 6)
+    branch.translate(0, 0.85, 0)
+    branch.rotateZ(side * 0.72)
+    branch.rotateY(side * 0.5)
+    branch.translate(0, 2.35, 0)
+    parts.push(branch)
+  }
+  const merged = mergeGeometries(parts, false)
+  for (const part of parts) part.dispose()
+  return merged
+}
+
+function crownNoise(x: number, y: number, z: number, seed: number): number {
+  const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + seed * 19.19) * 43758.5453
+  return s - Math.floor(s)
+}
+
+function makeTreeCrownGeometry(seed: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  const lobeCount = 7
+  for (let i = 0; i < lobeCount; i += 1) {
+    const top = i === 0
+    const angle = top ? 0 : (i / (lobeCount - 1)) * Math.PI * 2 + hash2(seed * 31 + i, 7) * 0.9
+    const ring = top ? 0 : 1.3 + hash2(seed * 31 + i, 8) * 1.1
+    const lobeY = top ? 5.9 + hash2(seed * 31 + i, 9) * 0.5 : 4.0 + hash2(seed * 31 + i, 10) * 1.8
+    const cx = top ? (hash2(seed * 31 + i, 11) - 0.5) * 0.8 : Math.cos(angle) * ring * 1.2
+    const cz = top ? (hash2(seed * 31 + i, 12) - 0.5) * 0.8 : Math.sin(angle) * ring * 0.95
+    const radius = (top ? 1.45 : 1.15) + hash2(seed * 31 + i, 13) * 0.8
+    const lobe = new THREE.IcosahedronGeometry(radius, 0)
+    const pos = lobe.attributes.position as THREE.BufferAttribute
+    for (let v = 0; v < pos.count; v += 1) {
+      const px = pos.getX(v) + cx
+      const py = pos.getY(v) + lobeY
+      const pz = pos.getZ(v) + cz
+      const dx = pos.getX(v)
+      const dy = pos.getY(v)
+      const dz = pos.getZ(v)
+      const n = crownNoise(px * 0.9, py * 0.9, pz * 0.9, seed + i)
+      const bump = 1 + (n - 0.5) * 0.5
+      pos.setXYZ(v, cx + dx * bump, lobeY + dy * bump, cz + dz * bump)
+    }
+    lobe.computeVertexNormals()
+    const colors = new Float32Array(pos.count * 3)
+    for (let v = 0; v < pos.count; v += 1) {
+      const t = Math.min(1, Math.max(0, (pos.getY(v) - 1.2) / 5.2))
+      const lum = 0.58 + t * 0.42
+      colors[v * 3] = 0.78 * lum
+      colors[v * 3 + 1] = 0.92 * lum
+      colors[v * 3 + 2] = 0.62 * lum
+    }
+    lobe.setAttribute("color", new THREE.BufferAttribute(colors, 3))
+    parts.push(lobe)
+  }
+  const merged = mergeGeometries(parts, false)
+  for (const part of parts) part.dispose()
+  return merged
+}
 
 function makeUtilityImpostorGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
@@ -141,6 +207,7 @@ export class RoadsideProps {
   private readonly treeTrunks: THREE.InstancedMesh
   private readonly treeCrowns: THREE.InstancedMesh
   private readonly treeCrownsB: THREE.InstancedMesh
+  private readonly treePalette = TREE_PALETTE
   private readonly guardPosts: THREE.InstancedMesh
   private readonly guardRails: THREE.InstancedMesh
   private readonly medianBushes: THREE.InstancedMesh
@@ -151,7 +218,7 @@ export class RoadsideProps {
   private readonly glbSets = new Map<string, LodPropSet>()
   private readonly glbFade = new Map<string, number>()
   readonly mirrorExclusions: THREE.Object3D[] = []
-  private glbTreeBudget = 0
+
   private readonly catEyesWhite: THREE.InstancedMesh
   private readonly catEyesAmber: THREE.InstancedMesh
   private readonly wireMesh: THREE.InstancedMesh
@@ -180,13 +247,11 @@ export class RoadsideProps {
       this.poolMaterial,
       64
     )
-    this.treeTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 2.7, 6), new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.88 }), 150)
-    const crownGeometry = new THREE.IcosahedronGeometry(1.7, 1)
-    crownGeometry.scale(1.12, 0.82, 1.0)
-    const crownGeometryB = new THREE.IcosahedronGeometry(1.15, 1)
-    crownGeometryB.scale(1.18, 0.76, 0.95)
-    this.treeCrowns = new THREE.InstancedMesh(crownGeometry, new THREE.MeshStandardMaterial({ color: 0x1f4725, roughness: 0.94 }), 150)
-    this.treeCrownsB = new THREE.InstancedMesh(crownGeometryB, new THREE.MeshStandardMaterial({ color: 0x2d5b2e, roughness: 0.94 }), 150)
+    this.treeTrunks = new THREE.InstancedMesh(makeTreeTrunkGeometry(), new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.88 }), 150)
+    const crownMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, vertexColors: true })
+    const crownMaterialB = crownMaterial.clone()
+    this.treeCrowns = new THREE.InstancedMesh(makeTreeCrownGeometry(3), crownMaterial, 150)
+    this.treeCrownsB = new THREE.InstancedMesh(makeTreeCrownGeometry(17), crownMaterialB, 150)
     this.guardPosts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.72, 0.12), new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.38, metalness: 0.5 }), 320)
     const railShape = new THREE.Shape()
     railShape.moveTo(-0.055, -0.14)
@@ -210,6 +275,8 @@ export class RoadsideProps {
     this.utilityImpostors = new THREE.InstancedMesh(makeUtilityImpostorGeometry(), poleMaterial, 8)
     applySway(this.treeCrowns.material)
     applySway(this.treeCrownsB.material)
+    this.treeCrowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(150 * 3), 3)
+    this.treeCrownsB.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(150 * 3), 3)
     applySway(this.medianBushes.material)
     const smallMeshes = new Set<THREE.Object3D>([this.lampMesh, this.poolMesh, this.medianBushes, this.catEyesWhite, this.catEyesAmber, this.wireMesh, this.utilityImpostors])
     for (const mesh of [this.poleMesh, this.armMesh, this.lampMesh, this.poolMesh, this.treeTrunks, this.treeCrowns, this.treeCrownsB, this.guardPosts, this.guardRails, this.medianBushes, this.catEyesWhite, this.catEyesAmber, this.wireMesh, this.utilityImpostors]) {
@@ -429,14 +496,13 @@ export class RoadsideProps {
       }
       return
     }
-    const count = id.startsWith("island_tree") ? 10 : id === "street_lamp_02" ? 32 : id === "concrete_road_barrier_02" ? this.barrierSlots : id === "old_tyre" || id === "barrel_03" ? 24 : 80
+    const count = id === "street_lamp_02" ? 32 : id === "concrete_road_barrier_02" ? this.barrierSlots : id === "old_tyre" || id === "barrel_03" ? 24 : 80
     const instances = makeLodSet(scene, lodScene, count, new THREE.Vector3(), midScene)
     this.glbSets.set(id, instances)
     this.glbFade.set(id, 0)
   }
 
   private highDetailDistance(id: string): number {
-    if (id === "island_tree_01" || id === "island_tree_02") return TREE_HIGH_DETAIL_DISTANCE
     if (id.startsWith("modular_electricity_poles")) return 24
     return id === "concrete_road_barrier_02" || id === "shrub_sorrel_01" || id === "grass_medium_02" || id === "rock_09" || id === "old_tyre" || id === "barrel_03" ? SMALL_LOD_NEAR_DISTANCE : LOD_NEAR_DISTANCE
   }
@@ -473,10 +539,6 @@ export class RoadsideProps {
     set.far?.setCount(counts.far)
   }
 
-  setGlbTreeBudget(count: number): void {
-    this.glbTreeBudget = Math.max(0, Math.min(10, Math.floor(count)))
-  }
-
   private glbScale(id: string): number {
     return Math.min(1, this.glbFade.get(id) ?? 0)
   }
@@ -491,7 +553,7 @@ export class RoadsideProps {
     }
     if (!changed) return
     this.updateStreetlights(base)
-    this.updateTrees(base)
+    this.updateTrees()
     this.updateBarriers(base)
     this.updateGroundScatter(base)
     this.updateUtilityPoles(base)
@@ -508,7 +570,7 @@ export class RoadsideProps {
     if (this.lastPropBase !== base) {
       this.lastPropBase = base
       this.updateStreetlights(base)
-      this.updateTrees(base)
+      this.updateTrees()
       this.updateGuardRails(base)
       this.updateMedianBushes(base)
       this.updateCatEyes(base)
@@ -580,55 +642,64 @@ export class RoadsideProps {
     for (const mesh of [this.poleMesh, this.armMesh, this.lampMesh, this.poolMesh]) mesh.instanceMatrix.needsUpdate = true
     this.finishLodSet(lamps, counts)
   }
-  private updateTrees(base: number): void {
-    const treeOne = this.glbSets.get("island_tree_01")
-    const treeTwo = this.glbSets.get("island_tree_02")
-    const fadeOne = this.glbScale("island_tree_01")
-    const fadeTwo = this.glbScale("island_tree_02")
-    const countsOne = this.newLodCounts()
-    const countsTwo = this.newLodCounts()
-    const budget = this.glbTreeBudget
+  private setTreeInstance(mesh: THREE.InstancedMesh, index: number, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number): void {
+    this.dummy.position.set(x, y, z)
+    this.dummy.rotation.set(0, yaw, 0)
+    this.dummy.scale.set(sx, sy, sz)
+    this.dummy.updateMatrix()
+    mesh.setMatrixAt(index, this.dummy.matrix)
+  }
+
+  treeStats(): { trunks: number; crowns: number; crownsB: number } {
+    return { trunks: this.treeTrunks.count, crowns: this.treeCrowns.count, crownsB: this.treeCrownsB.count }
+  }
+
+  private updateTrees(): void {
+    const firstGrove = Math.floor((this.playerS - 140) / 170)
+    const groveCount = Math.ceil((this.playerS + 600 - firstGrove * 170) / 170)
     let write = 0
-    let heroCount = 0
-    for (let i = 0; i < 90; i += 1) {
-      const slot = Math.floor(base / 12) + i
-      const s = slot * 12 + hash2(slot, 5) * 8
-      const relative = s - this.playerS
-      if (relative < -80 || relative > 520) continue
-      const side = hash2(slot, 6) < 0.5 ? -1 : 1
-      const distance = 13 + hash2(slot, 7) * 44
-      const pose = poseOnRoad(this.road, s, side * distance)
-      const groundY = pose.y + terrainOffset(s, side * distance)
-      const cluster = hash2(Math.floor(slot / 5), 41)
-      const present = cluster > 0.22 || hash2(slot, 42) > 0.72
-      if (!present) continue
-      const scale = 0.7 + hash2(slot, 8) * 1.25
-      const useOne = write % 2 === 0
-      const activeSet = useOne ? treeOne : treeTwo
-      const fade = useOne ? fadeOne : fadeTwo
-      const hero = heroCount < budget && distance < 45 && relative > -65 && relative < 430 && activeSet
-      const proceduralScale = hero ? Math.max(0.0001, scale * (1 - fade)) : scale
-      const index = write
-      write += 1
-      this.setInstance(this.treeTrunks, index, pose.x, groundY + 1.2 * scale, pose.z, pose.yaw, proceduralScale)
-      this.setInstance(this.treeCrowns, index, pose.x, groundY + (2.5 + hash2(slot, 9)) * scale, pose.z, pose.yaw, proceduralScale)
-      const crownOffset = 0.5 + hash2(slot, 43) * 0.55
-      this.setInstance(this.treeCrownsB, index, pose.x + Math.sin(pose.yaw) * crownOffset, groundY + (3.05 + hash2(slot, 44)) * scale, pose.z + Math.cos(pose.yaw) * crownOffset, pose.yaw + 0.7, proceduralScale * 0.82)
-      if (hero && activeSet) {
-        heroCount += 1
-        const heroScale = (useOne ? 1.85 : 2.45) * Math.max(0.0001, fade)
-        const lodDistance = Math.hypot(pose.x - this.playerX, pose.z - this.playerZ)
-        this.setLodInstance(activeSet, useOne ? countsOne : countsTwo, useOne ? "island_tree_01" : "island_tree_02", lodDistance, pose.x, groundY, pose.z, hash2(slot, 17) * Math.PI * 2, heroScale)
+    let writeA = 0
+    let writeB = 0
+    for (let g = 0; g < groveCount; g += 1) {
+      const groveId = firstGrove + g
+      if (hash2(groveId, 301) < 0.24) continue
+      const groveS = groveId * 170 + hash2(groveId, 302) * 70
+      const treeTotal = 3 + Math.floor(hash2(groveId, 303) * 4)
+      for (let t = 0; t < treeTotal; t += 1) {
+        const slot = groveId * 16 + t
+        const s = groveS + hash2(slot, 304) * 85
+        const relative = s - this.playerS
+        if (relative < -65 || relative > 520) continue
+        const side = hash2(slot, 305) < 0.5 ? -1 : 1
+        const lateral = side * (side < 0 ? 12 + hash2(slot, 306) * 56 : 22 + hash2(slot, 306) * 46)
+        const pose = poseOnRoad(this.road, s, lateral)
+        const groundY = pose.y + terrainOffset(s, lateral)
+        const scale = 0.9 + hash2(slot, 307) * 0.5
+        const stretch = 0.92 + hash2(slot, 308) * 0.3
+        const yaw = hash2(slot, 309) * Math.PI * 2
+        const variant = hash2(slot, 310) < 0.5 ? 0 : 1
+        const crownMesh = variant === 0 ? this.treeCrowns : this.treeCrownsB
+        const index = variant === 0 ? writeA : writeB
+        if (variant === 0) writeA += 1
+        else writeB += 1
+        const sx = scale * (0.9 + hash2(slot, 311) * 0.25)
+        const sy = scale * stretch
+        const sz = scale * (0.9 + hash2(slot, 312) * 0.25)
+        this.setTreeInstance(this.treeTrunks, write, pose.x, groundY, pose.z, yaw, sx, sy, sz)
+        this.setTreeInstance(crownMesh, index, pose.x, groundY + 0.15 * sy, pose.z, yaw, sx, sy, sz)
+        const tint = this.treePalette[Math.floor(hash2(slot, 313) * this.treePalette.length) % this.treePalette.length]
+        crownMesh.setColorAt(index, tint)
+        write += 1
       }
     }
     this.treeTrunks.count = write
-    this.treeCrowns.count = write
-    this.treeCrownsB.count = write
+    this.treeCrowns.count = writeA
+    this.treeCrownsB.count = writeB
+    if (this.treeCrowns.instanceColor) this.treeCrowns.instanceColor.needsUpdate = true
+    if (this.treeCrownsB.instanceColor) this.treeCrownsB.instanceColor.needsUpdate = true
     this.treeTrunks.instanceMatrix.needsUpdate = true
     this.treeCrowns.instanceMatrix.needsUpdate = true
     this.treeCrownsB.instanceMatrix.needsUpdate = true
-    this.finishLodSet(treeOne, countsOne)
-    this.finishLodSet(treeTwo, countsTwo)
   }
   private updateGuardRails(base: number): void {
     let write = 0
