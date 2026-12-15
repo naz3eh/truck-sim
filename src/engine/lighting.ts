@@ -1,5 +1,7 @@
 import * as THREE from "three"
 
+const DAY_GROUND = new THREE.Color(0x4d5a32)
+
 function makePoolTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas")
   canvas.width = 128
@@ -150,7 +152,7 @@ export class LightingRig {
 
   constructor(scene: THREE.Object3D, vehicleRig: THREE.Group, shadowRoot?: THREE.Object3D) {
     this.shadowRoot = shadowRoot ?? scene
-    this.hemisphere = new THREE.HemisphereLight(0x9fc8ff, 0x6b5a3f, 1.0)
+    this.hemisphere = new THREE.HemisphereLight(0x9fc8ff, DAY_GROUND, 1.0)
     scene.add(this.hemisphere)
     this.ambient = new THREE.AmbientLight(0x8095b8, 0.12)
     scene.add(this.ambient)
@@ -269,9 +271,9 @@ export class LightingRig {
       dayBlend * 1.0 + goldenBlend * 0.58 + nightBlend * 0.32
     )
     this.hemisphere.groundColor.setRGB(
-      dayBlend * 0.48 + goldenBlend * 0.18 + nightBlend * 0.015,
-      dayBlend * 0.4 + goldenBlend * 0.12 + nightBlend * 0.018,
-      dayBlend * 0.28 + goldenBlend * 0.09 + nightBlend * 0.025
+      dayBlend * DAY_GROUND.r + goldenBlend * 0.18 + nightBlend * 0.015,
+      dayBlend * DAY_GROUND.g + goldenBlend * 0.12 + nightBlend * 0.018,
+      dayBlend * DAY_GROUND.b + goldenBlend * 0.09 + nightBlend * 0.025
     )
     this.ambient.intensity = dayBlend * 0.12 + goldenBlend * 0.07 + nightBlend * 0.025
 

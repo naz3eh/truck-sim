@@ -115,6 +115,7 @@ interface TextureSet {
 
 interface TerrainTextures {
   grass: THREE.Texture
+  soil: THREE.Texture
   mud: THREE.Texture
   dry: THREE.Texture
   normal: THREE.Texture
@@ -123,6 +124,7 @@ interface TerrainTextures {
 
 const TERRAIN_VERTEX_PARS = /* glsl */ `
   attribute float edge;
+  attribute vec2 fieldXZ;
   varying vec3 vTerrainWorld;
   varying vec3 vTerrainNormal;
   varying float vTerrainEdge;
@@ -136,6 +138,8 @@ const TERRAIN_VERTEX_MAIN = /* glsl */ `
 
 const TERRAIN_FRAGMENT_PARS = /* glsl */ `
   uniform sampler2D uGrassDiff;
+  uniform sampler2D uSoil;
+  uniform vec3 uDeep, uFresh, uStraw, uCanopy;
   uniform sampler2D uMudDiff;
   uniform sampler2D uDryDiff;
   uniform sampler2D uMudNormal;
@@ -181,55 +185,35 @@ const TERRAIN_FRAGMENT_PARS = /* glsl */ `
     return texture2D( tex, fine ).rgb * 0.5 + texture2D( tex, coarse ).rgb * 0.5;
   }
 
-  vec3 terrainCoarseSample( sampler2D tex, vec2 world ) {
-    return texture2D( tex, terrainRot( world ) / 23.0 ).rgb;
-  }
-
-  void terrainWeights( vec2 world, out vec3 detailW, out vec3 coarseW ) {
-    float e = vTerrainEdge;
-    float zShoulder = 1.0 - smoothstep( 0.0, 3.0, e );
-    float zMid = smoothstep( 3.0, 14.0, e ) - smoothstep( 14.0, 26.0, e );
-    float zFar = smoothstep( 14.0, 26.0, e );
-    float n18 = terrainNoise( world / 18.0 );
-    float n90 = terrainNoise( world / 90.0 );
-    float slope = 1.0 - vTerrainNormal.y;
-    float midGrass = smoothstep( 0.25, 0.75, n18 );
-    float dryPatch = smoothstep( 0.55, 0.8, n90 );
-    float slopeMud = smoothstep( 0.06, 0.2, slope );
-    detailW.x = clamp( zShoulder + zMid * ( 1.0 - midGrass ) * 0.85 + zFar * slopeMud * 0.8, 0.0, 1.0 );
-    detailW.y = clamp( zMid * midGrass * 0.9 + zFar * ( 1.0 - dryPatch ) * 0.9 + zShoulder * 0.15, 0.0, 1.0 );
-    detailW.z = clamp( zFar * dryPatch * 0.9, 0.0, 1.0 );
-    float sum = detailW.x + detailW.y + detailW.z + 0.0001;
-    detailW /= sum;
-    coarseW.x = clamp( zShoulder + zFar * slopeMud * 0.8, 0.0, 1.0 );
-    coarseW.y = clamp( 1.0 - coarseW.x - zFar * dryPatch * 0.5, 0.0, 1.0 );
-    coarseW.z = clamp( zFar * dryPatch * 0.5, 0.0, 1.0 );
-    float csum = coarseW.x + coarseW.y + coarseW.z + 0.0001;
-    coarseW /= csum;
+  float textureDetail(vec3 tex) {
+    return clamp(dot(tex, vec3(0.299, 0.587, 0.114)) / 0.378, 0.6, 1.5);
   }
 
   vec3 terrainDetailColor( vec2 world ) {
-    float nMacro = terrainFbm( world / 170.0 );
-    float lum = 1.0 + ( nMacro - 0.5 ) * 0.28;
-    vec3 hue = mix( vec3( 0.95, 1.0, 0.9 ), vec3( 1.05, 0.98, 0.88 ), nMacro );
+    float moisture = smoothstep(0.22, 0.78, terrainFbm(world / 255.0));
+    vec3 grass = mix(uDeep, uFresh, moisture) * vec3(0.51, 0.56, 0.31);
     if ( uTerrainDetail < 0.5 ) {
-      return texture2D( uGrassDiff, world / 23.0 ).rgb * lum * hue;
+      return grass * mix(1.0, textureDetail(texture2D(uGrassDiff, world / 23.0).rgb), uTexReady);
     }
-    vec3 mud = terrainSample( uMudDiff, world );
-    vec3 grass = terrainSample( uGrassDiff, world );
-    vec3 dry = terrainSample( uDryDiff, world );
-    vec3 detailW;
-    vec3 coarseW;
-    terrainWeights( world, detailW, coarseW );
-    vec3 colDetail = mud * detailW.x + grass * detailW.y + dry * detailW.z;
-    vec3 mudC = terrainCoarseSample( uMudDiff, world );
-    vec3 grassC = terrainCoarseSample( uGrassDiff, world );
-    vec3 dryC = terrainCoarseSample( uDryDiff, world );
-    vec3 colCoarse = mudC * coarseW.x + grassC * coarseW.y + dryC * coarseW.z;
-    float camDist = length( vTerrainWorld.xz - cameraPosition.xz );
-    float detailFade = 1.0 - smoothstep( 25.0, 120.0, camDist );
-    vec3 col = mix( colCoarse, colDetail, detailFade );
-    return col * lum * hue;
+    vec2 size = vec2(54., 93.);
+    vec2 field = mat2(0.951, 0.309, -0.309, 0.951) * world / size;
+    vec2 boundary = (0.5 - abs(fract(field) - 0.5)) * size;
+    float inside = smoothstep(0., 3., min(boundary.x, boundary.y));
+    float crop = terrainHash(floor(field));
+    float detail = mix(1., textureDetail(terrainSample(uGrassDiff, world)), uTexReady);
+    vec3 soil = mix(uStraw * 0.3, terrainSample(uSoil, world), uTexReady);
+    vec3 straw = uStraw * mix(1., textureDetail(terrainSample(uDryDiff, world)), uTexReady);
+    vec3 plot = crop < 0.36 ? uDeep * detail * 0.55 : crop < 0.78 ? uFresh * detail * 0.58 : crop < 0.92 ? straw * 0.6 : soil;
+    float e = vTerrainEdge;
+    vec3 col = mix(grass * detail, plot, inside * mix(0.18, 0.85, smoothstep(12., 38., e)));
+    col *= 0.72 + terrainNoise(world / 9.) * 0.5;
+    col.b *= 0.65;
+    float bare = max(smoothstep(0.014, 0.07, 1. - vTerrainNormal.y), (1. - inside) * 0.45);
+    col = mix(col, soil, max(bare, 1. - smoothstep(3., 4.2, e)));
+    vec3 dust = mix(uStraw, terrainSample(uMudDiff, world), uTexReady);
+    col = mix(dust, col, smoothstep(2., 3., e));
+    float woods = smoothstep(200., 310., vTerrainViewZ) * smoothstep(0.45, 0.68, terrainNoise(world / 120.));
+    return mix(col, uCanopy * (0.6 + terrainNoise(world / 8.)), woods);
   }
 `
 
@@ -287,7 +271,7 @@ export class RoadChunks {
       this.chunks.push(chunk)
       this.rewriteChunk(chunk, start)
     }
-    this.loadTextures(maxAnisotropy)
+    requestAnimationFrame(() => requestAnimationFrame(() => this.loadTextures(maxAnisotropy)))
   }
 
   private installTerrainShader(): void {
@@ -297,19 +281,24 @@ export class RoadChunks {
         .replace("#include <begin_vertex>", TERRAIN_VERTEX_MAIN)
         .replace("#include <project_vertex>", /* glsl */ `
           #include <project_vertex>
-          vTerrainWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+          vTerrainWorld = vec3(fieldXZ.x, 0., fieldXZ.y);
           vTerrainNormal = objectNormal;
           vTerrainViewZ = - mvPosition.z;
         `)
       shader.fragmentShader = TERRAIN_FRAGMENT_PARS + shader.fragmentShader
+        .replace("#include <lights_fragment_end>", /* glsl */ `
+          #include <lights_fragment_end>
+          reflectedLight.directSpecular *= 0.58;
+          reflectedLight.indirectSpecular *= 0.58;
+        `)
         .replace("#include <map_fragment>", /* glsl */ `
           #ifdef USE_MAP
-            diffuseColor *= uTexReady > 0.5 ? vec4( terrainDetailColor( vTerrainWorld.xz ), 1.0 ) : texture2D( map, vMapUv );
+            diffuseColor.rgb *= terrainDetailColor(vTerrainWorld.xz);
           #endif
         `)
         .replace("#include <roughnessmap_fragment>", /* glsl */ `
           float roughnessFactor = roughness;
-          if ( uTexReady > 0.5 ) {
+          if ( uTexReady > 0.5 && uTerrainDetail > 0.5 ) {
             float camDistR = vTerrainViewZ;
             float detailFadeR = ( 1.0 - smoothstep( 25.0, 120.0, camDistR ) ) * uTerrainDetail;
             float mudRough = texture2D( uMudRough, vTerrainWorld.xz / 5.0 ).g;
@@ -317,17 +306,22 @@ export class RoadChunks {
           }
         `)
         .replace("#include <normal_fragment_maps>", /* glsl */ `
-          if ( uTexReady > 0.5 ) {
+          if ( uTexReady > 0.5 && uTerrainDetail > 0.5 ) {
             float camDistN = vTerrainViewZ;
             float detailFadeN = ( 1.0 - smoothstep( 25.0, 120.0, camDistN ) ) * uTerrainDetail * uNormalStrength;
             vec3 mapN = texture2D( uMudNormal, vTerrainWorld.xz / 5.0 ).xyz * 2.0 - 1.0;
             vec3 worldN = normalize( vec3( mapN.x * 0.8, 1.0, mapN.y * 0.8 ) );
             vec3 viewN = normalize( ( viewMatrix * vec4( worldN, 0.0 ) ).xyz );
-            normal = normalize( mix( normal, viewN, detailFadeN * 0.7 ) );
+            normal = normalize( mix( normal, viewN, detailFadeN * 0.7 * uTexReady ) );
           }
         `)
       const uniforms = shader.uniforms as Record<string, THREE.IUniform>
       uniforms.uGrassDiff = { value: null }
+      uniforms.uSoil = { value: null }
+      uniforms.uDeep = { value: new THREE.Color(0x2f5d1c) }
+      uniforms.uFresh = { value: new THREE.Color(0x7aa32b) }
+      uniforms.uStraw = { value: new THREE.Color(0xb3a24f) }
+      uniforms.uCanopy = { value: new THREE.Color(0x2c4a22) }
       uniforms.uMudDiff = { value: null }
       uniforms.uDryDiff = { value: null }
       uniforms.uMudNormal = { value: null }
@@ -345,11 +339,12 @@ export class RoadChunks {
     const uniforms = this.terrainUniforms
     if (!uniforms) return
     uniforms.uGrassDiff.value = textures.grass
+    uniforms.uSoil.value = textures.soil
     uniforms.uMudDiff.value = textures.mud
     uniforms.uDryDiff.value = textures.dry
     uniforms.uMudNormal.value = textures.normal
     uniforms.uMudRough.value = textures.rough
-    uniforms.uTexReady.value = 1
+    uniforms.uTexReady.value = this.textureBlend
   }
 
   private loadTextures(maxAnisotropy: number): void {
@@ -380,14 +375,15 @@ export class RoadChunks {
         if (srgb) texture.colorSpace = THREE.SRGBColorSpace
         return texture
       })
-      const [grass, mud, dry, normal, rough] = await Promise.all([
-        loadWorld("/textures/grass_ground_diff.webp", true),
+      const [grass, soil, mud, dry, normal, rough] = await Promise.all([
+        loadWorld("/textures/grass_ground_diff.webp", false),
+        loadWorld("/textures/red_laterite_soil_stones_diff.webp", true),
         loadWorld("/textures/brown_mud_dry_diff.webp", true),
-        loadWorld("/textures/dry_ground_01_diff.webp", true),
+        loadWorld("/textures/dry_ground_01_diff.webp", false),
         loadWorld("/textures/brown_mud_dry_nor.webp", false),
         loadWorld("/textures/brown_mud_dry_rough.webp", false),
       ])
-      return { grass, mud, dry, normal, rough }
+      return { grass, soil, mud, dry, normal, rough }
     }
     void loadSet("asphalt", 24, 16).then((textures) => {
       this.asphaltTextures = textures
@@ -397,14 +393,15 @@ export class RoadChunks {
       this.asphaltMaterial.normalScale.set(1, 1)
       this.asphaltMaterial.needsUpdate = true
     }).catch(() => undefined)
-    const loadTerrainDeferred = () => {
-      void loadTerrain().then((textures) => {
-        this.terrainTextures = textures
-        this.applyTerrainTextures(textures)
-      }).catch(() => undefined)
-    }
-    requestAnimationFrame(() => requestAnimationFrame(() => window.setTimeout(loadTerrainDeferred, 40)))
+    void loadTerrain().then((textures) => {
+      this.terrainTextures = textures
+      this.applyTerrainTextures(textures)
+      this.loadedAt = performance.now()
+    }).catch(() => undefined)
   }
+
+  private loadedAt = Infinity
+  private textureBlend = 0
 
   setNormalMapsEnabled(enabled: boolean): void {
     this.normalMapsEnabled = enabled
@@ -469,6 +466,7 @@ export class RoadChunks {
     road.setAttribute("uv", new THREE.BufferAttribute(uvs, 2))
     road.setAttribute("color", new THREE.BufferAttribute(colors, 3))
     road.setAttribute("edge", new THREE.BufferAttribute(edges, 1))
+    road.setAttribute("fieldXZ", new THREE.BufferAttribute(new Float32Array(vertexCount * 2), 2))
     road.setIndex(indices)
     for (const group of groups) road.addGroup(group.start, group.count, group.materialIndex)
     const decal = new THREE.BufferGeometry()
@@ -505,6 +503,8 @@ export class RoadChunks {
       for (let col = 0; col < COLS; col += 1) {
         const lateral = OFFSETS[col]
         const bankingLift = Math.sin(sample.banking) * lateral
+        // The render origin follows the truck. Keep field boundaries fixed to the route.
+        chunk.geometry.attributes.fieldXZ.setXY(vertex, sample.x + normalX * lateral, sample.z + normalZ * lateral)
         positions.setXYZ(
           vertex,
           sample.x + normalX * lateral - origin.x,
@@ -516,6 +516,7 @@ export class RoadChunks {
       }
     }
     positions.needsUpdate = true
+    chunk.geometry.attributes.fieldXZ.needsUpdate = true
     uvs.needsUpdate = true
     chunk.geometry.computeVertexNormals()
     chunk.geometry.computeBoundingSphere()
@@ -526,6 +527,10 @@ export class RoadChunks {
   }
 
   update(playerS: number): void {
+    if (this.terrainUniforms && this.terrainTextures && this.textureBlend < 1) {
+      this.textureBlend = Math.min(1, (performance.now() - this.loadedAt) / 600)
+      this.terrainUniforms.uTexReady.value = this.textureBlend
+    }
     for (const chunk of this.chunks) {
       while (chunk.start + CHUNK_LENGTH < playerS - 100) {
         this.rewriteChunk(chunk, chunk.start + this.totalLength)
