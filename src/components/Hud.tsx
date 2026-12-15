@@ -28,7 +28,7 @@ export function Hud({ engine, state }: HudProps) {
       >
         <CircleHelp size={15} aria-hidden="true" /> ? keys
       </button> : null}
-      {state.keyHintsOpen ? <KeyHints /> : null}
+      {!CLEAN_MODE && state.keyHintsOpen ? <KeyHints horn={state.hornType} /> : null}
       {!CLEAN_MODE ? <QuickToggles engine={engine} state={state} /> : null}
       {!CLEAN_MODE ? <SpeedPlate speedKmh={state.speedKmh} rpm={state.rpm} gearLabel={state.gearLabel} cruiseTargetKmh={state.cruiseTargetKmh} indicator={state.indicator} /> : null}
     </div>

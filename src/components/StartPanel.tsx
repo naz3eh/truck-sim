@@ -10,7 +10,8 @@ interface StartPanelProps {
 const controlRows: Array<[string, string]> = [
   ["Up and Down", "throttle and brake"],
   ["Left and Right or A and D", "steer"],
-  ["H", "horn"],
+  ["H", "tap or hold horn"],
+  ["1 to 6", "select horn"],
   ["J", "next horn"],
   ["F", "high beam"],
   ["R", "rain"],

@@ -34,6 +34,10 @@ const SAME_COUNT = 14
 const ONCOMING_COUNT = 10
 const LANE_WIDTH = 3.5
 
+export function hornInterval(random: number) {
+  return 6 + 14 * random
+}
+
 function laneCentre(lane: number): number {
   return -5.25 + (lane + 0.5) * LANE_WIDTH
 }
@@ -53,6 +57,32 @@ function kindFor(random: number, oncoming: boolean): TrafficKind {
 }
 
 export class TrafficSystem {
+  private readonly hornSchedule = new WeakMap<TrafficVehicle, { due: number; close: boolean; seed: number }>()
+  private readonly hornRandom = mulberry32(380480)
+
+  trafficHorns(time: number, playerS: number, count: number, honk: (v: TrafficVehicle, double: boolean, duration: number) => void) {
+    const check = (v: TrafficVehicle) => {
+      const gap = v.s - playerS
+      if (!v.active || v.kind === "car" || gap < 0 || gap > 80) {
+        this.hornSchedule.delete(v)
+        return
+      }
+      let state = this.hornSchedule.get(v)
+      if (!state || state.seed !== v.seed) {
+        state = { due: time + hornInterval(this.hornRandom()), close: false, seed: v.seed }
+        this.hornSchedule.set(v, state)
+      }
+      const close = gap < 12 && !v.oncoming
+      if ((close && !state.close) || time >= state.due) {
+        honk(v, close && !state.close, 0.15 + this.hornRandom() * 0.25)
+        state.due = time + hornInterval(this.hornRandom())
+      }
+      if (gap > 16 || close) state.close = close
+    }
+    for (const v of this.shoulder) check(v)
+    for (let i = 0; i < count; i++) check(this.sameDirection[i])
+    for (let i = 0; i < Math.max(2, Math.ceil(count * 0.7)); i++) check(this.oncoming[i])
+  }
   readonly shoulder: TrafficVehicle[] = []
   readonly sameDirection: TrafficVehicle[] = []
   readonly oncoming: TrafficVehicle[] = []

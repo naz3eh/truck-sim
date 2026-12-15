@@ -8,6 +8,7 @@ import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js"
 import { BokehPass } from "three/addons/postprocessing/BokehPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js"
 import { AudioEngine } from "@/audio/audioEngine"
+import { digitHorn, DIRECT_HORNS, type HornId } from "@/audio/horns"
 import type { QualityTier } from "@/config"
 import { currentTrackIndex, type RadioState } from "@/radio/radioMachine"
 import type { RadioController } from "@/radio/radio"
@@ -70,7 +71,7 @@ export interface EngineUiState {
   cruiseTargetKmh: number
   manualGearbox: boolean
   mirrorsMode: "off" | "low" | "high"
-  hornType: string
+  hornType: HornId
   mutedAll: boolean
   radioMuted: boolean
   hudVisible: boolean
@@ -397,8 +398,8 @@ export class TruckEngine {
     this.inputActivity()
   }
 
-  cycleHorn(): void {
-    const hornType = this.audio.sfx?.cycleHorn() ?? "windtone"
+  cycleHorn(id?: HornId): void {
+    const hornType = this.audio.sfx?.cycleHorn(id) ?? "windtone"
     this.store.set({ hornType })
     this.inputActivity()
   }
@@ -520,6 +521,12 @@ export class TruckEngine {
     if (!this.engineRunning) return
     if (this.paused) {
       this.setPaused(false)
+      event.preventDefault()
+      return
+    }
+    const digit = digitHorn(event.code)
+    if (digit && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      this.cycleHorn(digit)
       event.preventDefault()
       return
     }
@@ -887,6 +894,17 @@ export class TruckEngine {
       this.audio.update(snapshot.rpm, snapshot.throttle, this.engineRunning && !this.paused)
       if (snapshot.gearLabel !== this.lastGearLabel && snapshot.gearLabel === "N") this.audio.sfx?.shiftThunk()
       this.audio.sfx?.setHorn(this.input.horn)
+      if (!this.paused && !this.mutedAll) {
+        this.world.traffic.trafficHorns(snapshot.time, visualS, this.quality.settings.trafficCount, (v, double, duration) => {
+          const id = v.kind === "bus" ? "bus" : v.kind === "auto" || v.kind === "bike" ? "bulb" : v.kind === "slowTruck" ? "deep" : "air"
+          const distance = Math.hypot(v.s - visualS, v.x - snapshot.x)
+          const pan = THREE.MathUtils.clamp((v.x - snapshot.x) / Math.max(6, distance), -1, 1)
+          const closing = snapshot.speed + (v.oncoming ? v.speed : -v.speed)
+          const play = (delay: number) => this.audio.sfx?.horns.play(id, { distance, pan, closing, duration, delay })
+          play(0)
+          if (double) play(id === "deep" ? 0.8 : duration + 0.22)
+        })
+      }
       this.audio.sfx?.updateRain(snapshot.rainIntensity, snapshot.speed)
       this.audio.sfx?.updateScrape(snapshot.scraping)
       if (snapshot.wiperThump) this.audio.sfx?.wiperThump(snapshot.rainIntensity > 0.2)
@@ -1185,6 +1203,12 @@ export class TruckEngine {
       },
       get mirrorMode() {
         return engine.mirrors.mode
+      },
+      get hornIds() {
+        return DIRECT_HORNS
+      },
+      get hornSources() {
+        return engine.audio.sfx?.horns.playerSources ?? 0
       },
       get hornType() {
         return engine.audio.sfx?.hornType ?? "windtone"

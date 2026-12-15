@@ -1,8 +1,10 @@
+import { HORNS, type HornId } from "@/audio/horns"
+
 const hints: Array<[string, string]> = [
   ["ArrowUp", "throttle"],
   ["ArrowDown, S or Space", "brake"],
   ["ArrowLeft and ArrowRight or A and D", "steer"],
-  ["H", "horn, hold"],
+  ["H", "horn, tap or hold"],
   ["J", "next horn"],
   ["F", "high beam, tap or hold"],
   ["L", "headlights"],
@@ -25,9 +27,10 @@ const hints: Array<[string, string]> = [
   ["Mouse drag", "look around the cab"],
 ]
 
-export function KeyHints() {
+export function KeyHints({ horn }: { horn: HornId }) {
   return (
     <div className="key-hints" data-testid="key-hints">
+      <div className="key-hint-row">Horn: {HORNS[horn].label} (1 to 6, J)</div>
       {hints.map(([key, action]) => (
         <div key={key} className="key-hint-row">
           <kbd>{key}</kbd>

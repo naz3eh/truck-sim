@@ -16,6 +16,8 @@ interface DebugSnapshot {
   radioState: { status: string }
   hornType: string
   hornChanges: number
+  hornIds: string[]
+  hornSources: number
   postPasses: string[]
   pixelRatio: number
   propsLoaded: number
@@ -225,15 +227,33 @@ test("hidden player is offscreen and never keyboard focusable", async ({ page })
   }
 })
 
-test("J cycles all four horn voices", async ({ page }) => {
+test("J cycles all eight horn voices", async ({ page }) => {
   await page.goto("/?quality=low")
   await page.getByRole("button", { name: "Start without music" }).click()
   expect((await debug(page)).hornType).toBe("windtone")
-  for (const horn of ["megasonic", "air", "musical", "windtone"]) {
+  for (const horn of ["megasonic", "air", "musical", "bus", "city", "bulb", "deep", "windtone"]) {
     await page.keyboard.press("KeyJ")
     await expect.poll(async () => (await debug(page)).hornType).toBe(horn)
   }
-  expect((await debug(page)).hornChanges).toBe(4)
+  expect((await debug(page)).hornChanges).toBe(8)
+})
+
+test("direct horns release their scheduled sources and obey master mute", async ({ page }) => {
+  await startWithoutMusic(page, "/?quality=low")
+  const ids = (await debug(page)).hornIds
+  expect(ids).toEqual(["air", "bus", "musical", "city", "bulb", "deep"])
+  for (const [i, id] of ids.entries()) {
+    await page.keyboard.press(`Digit${i + 1}`)
+    expect((await debug(page)).hornType).toBe(id)
+    await page.keyboard.down("h")
+    expect((await debug(page)).hornSources).toBeGreaterThan(0)
+    await page.keyboard.up("h")
+    await expect.poll(async () => (await debug(page)).hornSources).toBe(0)
+  }
+  await page.keyboard.press("Shift+KeyM")
+  await page.keyboard.down("h")
+  expect((await debug(page)).hornSources).toBe(0)
+  await page.keyboard.up("h")
 })
 
 test("post-processing pass sets and pixel ratios match the quality tiers", async ({ page }) => {

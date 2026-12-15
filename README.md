@@ -20,7 +20,8 @@ Open the local URL printed by Vite. Choose **Start Game** for music or **Start w
 | Arrow Up / Arrow Down | throttle / brake |
 | Arrow Left / Arrow Right or A / D | steer |
 | S or Space | brake |
-| H | horn |
+| H | tap or hold horn |
+| 1 to 6 | Air Trumpet, Bus, 6-Pipe Musical, City, Bulb, Deep |
 | J | next horn |
 | F | high beam |
 | L | headlights |
