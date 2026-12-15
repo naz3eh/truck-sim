@@ -5,6 +5,7 @@ import type { RoadPath } from "@/sim/road"
 import { BILLBOARD_TEXTS, DHABA_NAMES } from "./content"
 import { buildInstances, extractNodesByPrefix, findNode, type InstancedPropSet } from "./gltfProps"
 import { terrainOffset } from "./terrainHeight"
+import { RoadTrees } from "./trees"
 import { applySway } from "./wind"
 
 interface Pose {
@@ -112,73 +113,6 @@ interface LodCounts {
 const LOD_NEAR_DISTANCE = 60
 const SMALL_LOD_NEAR_DISTANCE = 25
 
-const TREE_PALETTE = [0x4a5a2a, 0x3d5c2e, 0x6a6a35, 0x2c4527].map((c) => new THREE.Color(c))
-
-function makeTreeTrunkGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = []
-  const trunk = new THREE.CylinderGeometry(0.11, 0.23, 3.1, 7)
-  trunk.translate(0, 1.55, 0)
-  trunk.rotateZ(0.05)
-  parts.push(trunk)
-  for (const side of [-1, 1]) {
-    const branch = new THREE.CylinderGeometry(0.04, 0.1, 1.7, 6)
-    branch.translate(0, 0.85, 0)
-    branch.rotateZ(side * 0.72)
-    branch.rotateY(side * 0.5)
-    branch.translate(0, 2.35, 0)
-    parts.push(branch)
-  }
-  const merged = mergeGeometries(parts, false)
-  for (const part of parts) part.dispose()
-  return merged
-}
-
-function crownNoise(x: number, y: number, z: number, seed: number): number {
-  const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + seed * 19.19) * 43758.5453
-  return s - Math.floor(s)
-}
-
-function makeTreeCrownGeometry(seed: number): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = []
-  const lobeCount = 7
-  for (let i = 0; i < lobeCount; i += 1) {
-    const top = i === 0
-    const angle = top ? 0 : (i / (lobeCount - 1)) * Math.PI * 2 + hash2(seed * 31 + i, 7) * 0.9
-    const ring = top ? 0 : 1.3 + hash2(seed * 31 + i, 8) * 1.1
-    const lobeY = top ? 5.9 + hash2(seed * 31 + i, 9) * 0.5 : 4.0 + hash2(seed * 31 + i, 10) * 1.8
-    const cx = top ? (hash2(seed * 31 + i, 11) - 0.5) * 0.8 : Math.cos(angle) * ring * 1.2
-    const cz = top ? (hash2(seed * 31 + i, 12) - 0.5) * 0.8 : Math.sin(angle) * ring * 0.95
-    const radius = (top ? 1.45 : 1.15) + hash2(seed * 31 + i, 13) * 0.8
-    const lobe = new THREE.IcosahedronGeometry(radius, 0)
-    const pos = lobe.attributes.position as THREE.BufferAttribute
-    for (let v = 0; v < pos.count; v += 1) {
-      const px = pos.getX(v) + cx
-      const py = pos.getY(v) + lobeY
-      const pz = pos.getZ(v) + cz
-      const dx = pos.getX(v)
-      const dy = pos.getY(v)
-      const dz = pos.getZ(v)
-      const n = crownNoise(px * 0.9, py * 0.9, pz * 0.9, seed + i)
-      const bump = 1 + (n - 0.5) * 0.5
-      pos.setXYZ(v, cx + dx * bump, lobeY + dy * bump, cz + dz * bump)
-    }
-    lobe.computeVertexNormals()
-    const colors = new Float32Array(pos.count * 3)
-    for (let v = 0; v < pos.count; v += 1) {
-      const t = Math.min(1, Math.max(0, (pos.getY(v) - 1.2) / 5.2))
-      const lum = 0.58 + t * 0.42
-      colors[v * 3] = 0.78 * lum
-      colors[v * 3 + 1] = 0.92 * lum
-      colors[v * 3 + 2] = 0.62 * lum
-    }
-    lobe.setAttribute("color", new THREE.BufferAttribute(colors, 3))
-    parts.push(lobe)
-  }
-  const merged = mergeGeometries(parts, false)
-  for (const part of parts) part.dispose()
-  return merged
-}
-
 function makeUtilityImpostorGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
   const pole = new THREE.CylinderGeometry(0.07, 0.11, 7.2, 6)
@@ -204,10 +138,6 @@ export class RoadsideProps {
   private readonly armMesh: THREE.InstancedMesh
   private readonly lampMesh: THREE.InstancedMesh
   private readonly poolMesh: THREE.InstancedMesh
-  private readonly treeTrunks: THREE.InstancedMesh
-  private readonly treeCrowns: THREE.InstancedMesh
-  private readonly treeCrownsB: THREE.InstancedMesh
-  private readonly treePalette = TREE_PALETTE
   private readonly guardPosts: THREE.InstancedMesh
   private readonly guardRails: THREE.InstancedMesh
   private readonly medianBushes: THREE.InstancedMesh
@@ -231,7 +161,11 @@ export class RoadsideProps {
   private playerX = 0
   private playerZ = 0
 
+  readonly trees = new RoadTrees()
+
   constructor(road: RoadPath) {
+    this.group.add(...this.trees.meshes)
+    this.mirrorExclusions.push(...this.trees.meshes)
     this.road = road
     const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x27313a, roughness: 0.5, metalness: 0.55 })
     const lampMaterial = new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xffb347, emissiveIntensity: 0.25 })
@@ -247,11 +181,6 @@ export class RoadsideProps {
       this.poolMaterial,
       64
     )
-    this.treeTrunks = new THREE.InstancedMesh(makeTreeTrunkGeometry(), new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.88 }), 150)
-    const crownMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, vertexColors: true })
-    const crownMaterialB = crownMaterial.clone()
-    this.treeCrowns = new THREE.InstancedMesh(makeTreeCrownGeometry(3), crownMaterial, 150)
-    this.treeCrownsB = new THREE.InstancedMesh(makeTreeCrownGeometry(17), crownMaterialB, 150)
     this.guardPosts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.72, 0.12), new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.38, metalness: 0.5 }), 320)
     const railShape = new THREE.Shape()
     railShape.moveTo(-0.055, -0.14)
@@ -273,13 +202,9 @@ export class RoadsideProps {
     this.catEyesAmber = new THREE.InstancedMesh(catEyeGeometry, new THREE.MeshStandardMaterial({ color: 0xd99b28, emissive: 0xffb32d, emissiveIntensity: 0.16, roughness: 0.3, metalness: 0.2 }), 80)
     this.wireMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 5), new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.55, metalness: 0.4 }), 48)
     this.utilityImpostors = new THREE.InstancedMesh(makeUtilityImpostorGeometry(), poleMaterial, 8)
-    applySway(this.treeCrowns.material)
-    applySway(this.treeCrownsB.material)
-    this.treeCrowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(150 * 3), 3)
-    this.treeCrownsB.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(150 * 3), 3)
     applySway(this.medianBushes.material)
     const smallMeshes = new Set<THREE.Object3D>([this.lampMesh, this.poolMesh, this.medianBushes, this.catEyesWhite, this.catEyesAmber, this.wireMesh, this.utilityImpostors])
-    for (const mesh of [this.poleMesh, this.armMesh, this.lampMesh, this.poolMesh, this.treeTrunks, this.treeCrowns, this.treeCrownsB, this.guardPosts, this.guardRails, this.medianBushes, this.catEyesWhite, this.catEyesAmber, this.wireMesh, this.utilityImpostors]) {
+    for (const mesh of [this.poleMesh, this.armMesh, this.lampMesh, this.poolMesh, this.guardPosts, this.guardRails, this.medianBushes, this.catEyesWhite, this.catEyesAmber, this.wireMesh, this.utilityImpostors]) {
       mesh.frustumCulled = false
       mesh.castShadow = !smallMeshes.has(mesh)
       mesh.receiveShadow = mesh !== this.poolMesh
@@ -559,7 +484,6 @@ export class RoadsideProps {
     }
     if (!changed) return
     this.updateStreetlights(base)
-    this.updateTrees()
     this.updateBarriers(base)
     this.updateGroundScatter()
     this.updateUtilityPoles(base)
@@ -576,7 +500,7 @@ export class RoadsideProps {
     if (this.lastPropBase !== base) {
       this.lastPropBase = base
       this.updateStreetlights(base)
-      this.updateTrees()
+      this.trees.update(this.road, playerS)
       this.updateGuardRails(base)
       this.updateMedianBushes(base)
       this.updateCatEyes(base)
@@ -648,17 +572,6 @@ export class RoadsideProps {
     for (const mesh of [this.poleMesh, this.armMesh, this.lampMesh, this.poolMesh]) mesh.instanceMatrix.needsUpdate = true
     this.finishLodSet(lamps, counts)
   }
-  private setTreeInstance(mesh: THREE.InstancedMesh, index: number, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number): void {
-    this.dummy.position.set(x, y, z)
-    this.dummy.rotation.set(0, yaw, 0)
-    this.dummy.scale.set(sx, sy, sz)
-    this.dummy.updateMatrix()
-    mesh.setMatrixAt(index, this.dummy.matrix)
-  }
-
-  treeStats(): { trunks: number; crowns: number; crownsB: number } {
-    return { trunks: this.treeTrunks.count, crowns: this.treeCrowns.count, crownsB: this.treeCrownsB.count }
-  }
 
   scatterStats(): { shrub: number; grass: number; rock: number; near200: number } {
     return { ...this.scatterNear200, shrub: this.lastScatterCounts.shrub, grass: this.lastScatterCounts.grass, rock: this.lastScatterCounts.rock }
@@ -667,53 +580,6 @@ export class RoadsideProps {
   private readonly scatterNear200 = { shrub: 0, grass: 0, rock: 0, near200: 0 }
   private readonly lastScatterCounts = { shrub: 0, grass: 0, rock: 0 }
 
-  private updateTrees(): void {
-    const firstGrove = Math.floor((this.playerS - 140) / 170)
-    const groveCount = Math.ceil((this.playerS + 600 - firstGrove * 170) / 170)
-    let write = 0
-    let writeA = 0
-    let writeB = 0
-    for (let g = 0; g < groveCount; g += 1) {
-      const groveId = firstGrove + g
-      if (hash2(groveId, 301) < 0.24) continue
-      const groveS = groveId * 170 + hash2(groveId, 302) * 70
-      const treeTotal = 3 + Math.floor(hash2(groveId, 303) * 4)
-      for (let t = 0; t < treeTotal; t += 1) {
-        const slot = groveId * 16 + t
-        const s = groveS + hash2(slot, 304) * 85
-        const relative = s - this.playerS
-        if (relative < -65 || relative > 520) continue
-        const side = hash2(slot, 305) < 0.5 ? -1 : 1
-        const lateral = side * (side < 0 ? 12 + hash2(slot, 306) * 56 : 22 + hash2(slot, 306) * 46)
-        const pose = poseOnRoad(this.road, s, lateral)
-        const groundY = pose.y + terrainOffset(s, lateral)
-        const scale = 0.9 + hash2(slot, 307) * 0.5
-        const stretch = 0.92 + hash2(slot, 308) * 0.3
-        const yaw = hash2(slot, 309) * Math.PI * 2
-        const variant = hash2(slot, 310) < 0.5 ? 0 : 1
-        const crownMesh = variant === 0 ? this.treeCrowns : this.treeCrownsB
-        const index = variant === 0 ? writeA : writeB
-        if (variant === 0) writeA += 1
-        else writeB += 1
-        const sx = scale * (0.9 + hash2(slot, 311) * 0.25)
-        const sy = scale * stretch
-        const sz = scale * (0.9 + hash2(slot, 312) * 0.25)
-        this.setTreeInstance(this.treeTrunks, write, pose.x, groundY, pose.z, yaw, sx, sy, sz)
-        this.setTreeInstance(crownMesh, index, pose.x, groundY + 0.15 * sy, pose.z, yaw, sx, sy, sz)
-        const tint = this.treePalette[Math.floor(hash2(slot, 313) * this.treePalette.length) % this.treePalette.length]
-        crownMesh.setColorAt(index, tint)
-        write += 1
-      }
-    }
-    this.treeTrunks.count = write
-    this.treeCrowns.count = writeA
-    this.treeCrownsB.count = writeB
-    if (this.treeCrowns.instanceColor) this.treeCrowns.instanceColor.needsUpdate = true
-    if (this.treeCrownsB.instanceColor) this.treeCrownsB.instanceColor.needsUpdate = true
-    this.treeTrunks.instanceMatrix.needsUpdate = true
-    this.treeCrowns.instanceMatrix.needsUpdate = true
-    this.treeCrownsB.instanceMatrix.needsUpdate = true
-  }
   private updateGuardRails(base: number): void {
     let write = 0
     for (let i = 0; i < 120; i += 1) {

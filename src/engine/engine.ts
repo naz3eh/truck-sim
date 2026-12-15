@@ -712,6 +712,8 @@ export class TruckEngine {
     this.lighting.configureDust(settings.particleCap >= 256 ? 150 : settings.particleCap > 0 ? 60 : 0)
     this.roadChunks.setNormalMapsEnabled(this.quality.tier !== "low")
     this.props.setDetailScale(this.quality.tier === "medium" ? 0.4 : 1)
+    this.props.trees.tier = this.quality.tier
+    this.props.trees.update(this.world.road, this.world.vehicle.s)
     this.particles.setCap(settings.particleCap)
     this.environmentFeatures.setWaterEnabled(settings.water)
     this.ambientLife.setSwitches(settings.animals, settings.birds, settings.plane)
@@ -1256,7 +1258,7 @@ export class TruckEngine {
         return engine.world.vehicle.s
       },
       treeStats() {
-        return engine.props.treeStats()
+        return engine.props.trees.meshes.map(mesh => mesh.count)
       },
       scatterStats() {
         return engine.props.scatterStats()
