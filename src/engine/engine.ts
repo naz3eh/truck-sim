@@ -781,7 +781,6 @@ export class TruckEngine {
     this.dayBlend += ((this.timeOfDay === "day" ? 1 : 0) - this.dayBlend) * transition
     this.goldenBlend += ((this.timeOfDay === "golden" ? 1 : 0) - this.goldenBlend) * transition
     this.nightBlend += ((this.timeOfDay === "night" ? 1 : 0) - this.nightBlend) * transition
-    this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend)
     updateSwayTime(now)
     const fog = this.scene.fog as THREE.FogExp2
     const dayFog = new THREE.Color(0xb7cbe0)
@@ -793,6 +792,7 @@ export class TruckEngine {
       (dayFog.g * this.dayBlend + goldenFog.g * this.goldenBlend + nightFog.g * this.nightBlend) / fogTotal,
       (dayFog.b * this.dayBlend + goldenFog.b * this.goldenBlend + nightFog.b * this.nightBlend) / fogTotal
     )
+    this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color)
     const wetTarget = this.input.rainOn ? 1 : 0
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 3)
     fog.density = ((0.0014 * this.dayBlend + 0.0055 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 0.2)

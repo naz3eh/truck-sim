@@ -1,0 +1,18 @@
+import { chromium } from 'playwright'
+const browser = await chromium.launch({ args: ['--use-angle=metal'] })
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+const errors = []
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)) })
+page.on('pageerror', (e) => errors.push('pageerror: ' + String(e).slice(0, 200)))
+await page.goto('http://localhost:4399/?quality=high', { waitUntil: 'networkidle' })
+await page.waitForTimeout(4000)
+await page.keyboard.press('Enter')
+await page.waitForTimeout(1500)
+await page.keyboard.down('w')
+await page.waitForTimeout(4000)
+await page.keyboard.up('w')
+await page.keyboard.press('v')
+await page.waitForTimeout(1500)
+await page.screenshot({ path: '/tmp/horizon-chase.png' })
+console.log('ERRORS:', JSON.stringify(errors.slice(0, 6)))
+await browser.close()

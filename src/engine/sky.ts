@@ -1,9 +1,9 @@
 import * as THREE from "three"
 import { mulberry32 } from "@/sim/random"
 
-const GOLDEN_HORIZON = new THREE.Color("#c64022")
-const GOLDEN_MID = new THREE.Color("#3f1d4f")
-const GOLDEN_ZENITH = new THREE.Color("#091230")
+const GOLDEN_HORIZON = new THREE.Color("#f0b36a")
+const GOLDEN_MID = new THREE.Color("#c9a58a")
+const GOLDEN_ZENITH = new THREE.Color("#6f93c4")
 const NIGHT_HORIZON = new THREE.Color("#071226")
 const NIGHT_MID = new THREE.Color("#041638")
 const NIGHT_ZENITH = new THREE.Color("#020a24")
@@ -23,7 +23,9 @@ export class SkyDome {
   private readonly material: THREE.ShaderMaterial
   private readonly stars: THREE.Points
   private readonly starMaterial: THREE.PointsMaterial
-  private readonly ridgeMaterials: THREE.MeshBasicMaterial[] = []
+  private readonly ridges: Array<{ material: THREE.MeshBasicMaterial; k: number; day: THREE.Color; golden: THREE.Color; night: THREE.Color }> = []
+  private readonly ridgeBase = new THREE.Color()
+  private readonly fallbackFog = new THREE.Color(0xb7cbe0)
   blend = 0
 
   constructor() {
@@ -85,9 +87,9 @@ export class SkyDome {
     this.stars = new THREE.Points(starGeometry, this.starMaterial)
     this.group.add(this.stars)
 
-    this.addRidge(1500, 0x65798d, 34, 11)
-    this.addRidge(2200, 0x53677f, 52, 23)
-    this.addRidge(3000, 0x40536d, 72, 37)
+    this.addRidge(1500, 0.55, 70, 11, 0x8ea3b5, 0xa06a42, 0x060b16)
+    this.addRidge(2200, 0.40, 120, 23, 0xa3b5c5, 0xad7449, 0x050a14)
+    this.addRidge(3000, 0.28, 180, 37, 0xb7c8d6, 0xbb7f52, 0x040812)
   }
 
   setHdri(texture: THREE.Texture): void {
@@ -95,7 +97,7 @@ export class SkyDome {
     this.material.uniforms.hdriReady.value = 1
   }
 
-  private addRidge(radius: number, color: number, height: number, seed: number): void {
+  private addRidge(radius: number, k: number, height: number, seed: number, day: number, golden: number, night: number): void {
     const segments = 160
     const positions = new Float32Array((segments + 1) * 2 * 3)
     const indices: number[] = []
@@ -119,14 +121,14 @@ export class SkyDome {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3))
     geometry.setIndex(indices)
-    const material = new THREE.MeshBasicMaterial({ color, fog: true })
-    this.ridgeMaterials.push(material)
+    const material = new THREE.MeshBasicMaterial({ color: day, fog: false })
+    this.ridges.push({ material, k, day: new THREE.Color(day), golden: new THREE.Color(golden), night: new THREE.Color(night) })
     const mesh = new THREE.Mesh(geometry, material)
     mesh.renderOrder = -8
     this.group.add(mesh)
   }
 
-  update(nightBlend: number, goldenBlend = 0, dayBlend = 0): void {
+  update(nightBlend: number, goldenBlend = 0, dayBlend = 0, fogColor?: THREE.Color): void {
     this.blend = nightBlend
     const total = Math.max(0.001, nightBlend + goldenBlend + dayBlend)
     const weights: Array<[number, { horizon: THREE.Color; mid: THREE.Color; zenith: THREE.Color }]> = [
@@ -153,14 +155,17 @@ export class SkyDome {
     }
     this.material.uniforms.dayBlend.value = dayBlend
     this.starMaterial.opacity = Math.max(0, nightBlend * 0.9 - goldenBlend * 0.15)
-    const ridgeDay = new THREE.Color(0x72889b)
-    const ridgeGolden = new THREE.Color(0x171323)
-    const ridgeNight = new THREE.Color(0x050914)
-    for (const material of this.ridgeMaterials) {
-      material.color.setRGB(0, 0, 0)
-      material.color.r = ridgeNight.r * nightBlend + ridgeGolden.r * goldenBlend + ridgeDay.r * dayBlend
-      material.color.g = ridgeNight.g * nightBlend + ridgeGolden.g * goldenBlend + ridgeDay.g * dayBlend
-      material.color.b = ridgeNight.b * nightBlend + ridgeGolden.b * goldenBlend + ridgeDay.b * dayBlend
+    const haze = fogColor ?? this.fallbackFog
+    const wNight = nightBlend / total
+    const wGolden = goldenBlend / total
+    const wDay = dayBlend / total
+    for (const ridge of this.ridges) {
+      const base = this.ridgeBase.setRGB(
+        ridge.day.r * wDay + ridge.golden.r * wGolden + ridge.night.r * wNight,
+        ridge.day.g * wDay + ridge.golden.g * wGolden + ridge.night.g * wNight,
+        ridge.day.b * wDay + ridge.golden.b * wGolden + ridge.night.b * wNight
+      )
+      ridge.material.color.copy(haze).multiplyScalar(1 - ridge.k).add(base.multiplyScalar(ridge.k))
     }
   }
 }
