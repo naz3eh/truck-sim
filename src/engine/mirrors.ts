@@ -9,14 +9,17 @@ export class MirrorSystem {
   private readonly leftQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   private readonly rightQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   mode: "off" | "low" | "high" = "high"
+  fps = 15
   leftFrames = 0
   rightFrames = 0
   private leftTarget: THREE.WebGLRenderTarget | null = null
   private rightTarget: THREE.WebGLRenderTarget | null = null
-  private readonly leftCamera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 500)
-  private readonly rightCamera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 500)
+  private readonly leftCamera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 3600)
+  private readonly rightCamera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 3600)
   private readonly leftPosition = new THREE.Vector3()
   private readonly rightPosition = new THREE.Vector3()
+  private readonly excludedObjects: readonly THREE.Object3D[]
+  private readonly dynamicExclusions: readonly THREE.Object3D[]
   private lastLeft = 0
   private lastRight = 0
 
@@ -25,13 +28,17 @@ export class MirrorSystem {
     scene: THREE.Scene,
     rig: THREE.Group,
     leftQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>,
-    rightQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+    rightQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>,
+    excludedObjects: readonly THREE.Object3D[] = [],
+    dynamicExclusions: readonly THREE.Object3D[] = []
   ) {
     this.renderer = renderer
     this.scene = scene
     this.rig = rig
     this.leftQuad = leftQuad
     this.rightQuad = rightQuad
+    this.excludedObjects = excludedObjects
+    this.dynamicExclusions = dynamicExclusions
   }
 
   setMode(mode: "off" | "low" | "high"): void {
@@ -74,12 +81,18 @@ export class MirrorSystem {
     }
   }
 
+  renderProbe(): void {
+    if (this.mode === "off") return
+    this.ensureTargets()
+    if (!this.leftTarget) return
+    this.renderMirror(this.leftCamera, this.leftQuad, this.leftTarget, -1)
+  }
+
   update(now: number): void {
     if (this.mode === "off") return
     this.ensureTargets()
     if (!this.leftTarget || !this.rightTarget) return
-    const fps = this.mode === "high" ? 15 : 10
-    const interval = 1 / fps
+    const interval = 1 / Math.max(1, this.fps)
     if (now - this.lastLeft >= interval) {
       this.lastLeft = now
       this.renderMirror(this.leftCamera, this.leftQuad, this.leftTarget, -1)
@@ -105,12 +118,31 @@ export class MirrorSystem {
     const previousTarget = this.renderer.getRenderTarget()
     const leftVisible = this.leftQuad.visible
     const rightVisible = this.rightQuad.visible
+    const cabGroup = this.leftQuad.parent
+    const cabVisible = cabGroup?.visible ?? true
+    const hidden: Array<{ object: THREE.Object3D; visible: boolean }> = []
+    const hide = (object: THREE.Object3D) => {
+      if (!object.visible || hidden.some((entry) => entry.object === object)) return
+      hidden.push({ object, visible: object.visible })
+      object.visible = false
+    }
     this.leftQuad.visible = false
     this.rightQuad.visible = false
-    this.renderer.setRenderTarget(target)
-    this.renderer.render(this.scene, camera)
-    this.renderer.setRenderTarget(previousTarget)
-    this.leftQuad.visible = leftVisible
-    this.rightQuad.visible = rightVisible
+    if (cabGroup) cabGroup.visible = false
+    for (const object of this.excludedObjects) hide(object)
+    for (const object of this.dynamicExclusions) if (object.userData.mirrorHidden) hide(object)
+    const shadowAutoUpdate = this.renderer.shadowMap.autoUpdate
+    this.renderer.shadowMap.autoUpdate = false
+    try {
+      this.renderer.setRenderTarget(target)
+      this.renderer.render(this.scene, camera)
+      this.renderer.setRenderTarget(previousTarget)
+    } finally {
+      this.renderer.shadowMap.autoUpdate = shadowAutoUpdate
+      for (const entry of hidden.reverse()) entry.object.visible = entry.visible
+      if (cabGroup) cabGroup.visible = cabVisible
+      this.leftQuad.visible = leftVisible
+      this.rightQuad.visible = rightVisible
+    }
   }
 }

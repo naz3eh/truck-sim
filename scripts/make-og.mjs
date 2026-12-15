@@ -16,13 +16,13 @@ try {
   }
   if (!ready) throw new Error('preview server did not start')
   mkdirSync('public', { recursive: true })
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+  const browser = await chromium.launch({ args: ['--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit'] })
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } })
-  await page.goto(`http://localhost:${port}/?clean=1&quality=high&capture=1&captureStart=720&captureSpeed=14`)
+  await page.goto(`http://localhost:${port}/?clean=1&quality=high&capture=1&time=day&captureStart=420&captureSpeed=15`)
   await page.getByRole('button', { name: 'Start without music' }).click()
-  await page.keyboard.down('ArrowUp')
   await page.waitForTimeout(3500)
-  await page.keyboard.up('ArrowUp')
+  await page.keyboard.press('KeyV')
+  await page.waitForTimeout(10000)
   await page.screenshot({ path: 'public/og.jpg', type: 'jpeg', quality: 82 })
   await browser.close()
   const size = statSync('public/og.jpg').size

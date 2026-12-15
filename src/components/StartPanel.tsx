@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { ChevronDown, ChevronUp, Play } from "lucide-react"
 import { APP_NAME } from "@/config"
-import { Button } from "@/components/ui/button"
 
 interface StartPanelProps {
   onStart: () => void
@@ -10,12 +9,15 @@ interface StartPanelProps {
 
 const controlRows: Array<[string, string]> = [
   ["Up and Down", "throttle and brake"],
-  ["Left and Right", "steer"],
-  ["H", "horn"],
+  ["Left and Right or A and D", "steer"],
+  ["H", "tap or hold horn"],
+  ["1 to 6", "select horn"],
   ["J", "next horn"],
   ["F", "high beam"],
   ["R", "rain"],
   ["W", "wipers"],
+  ["Q and E", "indicators"],
+  ["V", "cruise control"],
   ["[ and ]", "songs"],
   ["?", "all keys"],
 ]
@@ -23,22 +25,42 @@ const controlRows: Array<[string, string]> = [
 export function StartPanel({ onStart, onStartWithoutRadio }: StartPanelProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [controlsOpen, setControlsOpen] = useState(false)
+  const [keyboardInput, setKeyboardInput] = useState(false)
 
   useEffect(() => {
     buttonRef.current?.focus()
+    // Tab can originate outside the panel after a click on the backdrop.
+    function onKeyDown(event: KeyboardEvent) {
+      if (["Tab", "Enter", " "].includes(event.key) || event.key.startsWith("Arrow")) {
+        setKeyboardInput(true)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
   return (
-    <div className="panel-backdrop start-menu-backdrop" data-testid="start-panel">
+    <div
+      className="panel-backdrop start-menu-backdrop"
+      data-testid="start-panel"
+      data-input={keyboardInput ? "keyboard" : "pointer"}
+      onPointerDownCapture={() => setKeyboardInput(false)}
+    >
       <section className="start-menu" aria-labelledby="start-title">
-        <p className="menu-kicker">Night highway</p>
+        <p className="menu-kicker">Indian highway</p>
         <h1 id="start-title">{APP_NAME}</h1>
-        <p className="menu-tagline">A long night drive in an Indian truck cab, with the 90s on the cassette deck.</p>
-        <div className="menu-actions">
-          <Button ref={buttonRef} size="lg" className="start-button" onClick={onStart}>
-            <Play aria-hidden="true" />
+        <p className="menu-tagline">A long drive in an Indian truck cab, with the 90s on the cassette deck.</p>
+        <div
+          className="menu-actions"
+          onKeyUp={(event) => {
+            // The global brake handler cancels Space on release, blocking native button clicks.
+            if (event.code === "Space") event.stopPropagation()
+          }}
+        >
+          <button ref={buttonRef} type="button" className="start-button" onClick={onStart}>
+            <Play size={17} aria-hidden="true" />
             Start Game
-          </Button>
+          </button>
           <button type="button" className="menu-secondary" onClick={() => setControlsOpen((open) => !open)} aria-expanded={controlsOpen}>
             {controlsOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
             Controls

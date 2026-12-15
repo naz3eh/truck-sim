@@ -1,6 +1,6 @@
 # Highway 90s
 
-A browser truck-driving game set on a night highway in a decorated Indian truck cab. It uses procedural three.js visuals, a renderer-independent vehicle simulation, Web Audio synthesis, and a YouTube IFrame-powered 90s Hindi radio.
+A browser truck-driving game set on an Indian highway in a decorated Indian truck cab. It uses procedural three.js visuals, a renderer-independent vehicle simulation, Web Audio synthesis, and a YouTube IFrame-powered 90s Hindi radio.
 
 ## Run locally
 
@@ -18,21 +18,24 @@ Open the local URL printed by Vite. Choose **Start Game** for music or **Start w
 | Input | Action |
 | --- | --- |
 | Arrow Up / Arrow Down | throttle / brake |
-| Arrow Left / Arrow Right | steer |
+| Arrow Left / Arrow Right or A / D | steer |
 | S or Space | brake |
-| H | horn |
+| H | tap or hold horn |
+| 1 to 6 | Air Trumpet, Bus, 6-Pipe Musical, City, Bulb, Deep |
 | J | next horn |
 | F | high beam |
 | L | headlights |
 | R / W | rain / wipers |
-| N | dusk or night ambience |
+| N | day, golden hour, or night ambience |
 | C | driver or chase camera |
-| A | lane assist |
+| G | lane assist |
 | T, X, Z | manual gearbox and shifting |
 | [ / ] | previous / next song |
 | M, Shift+M | mute radio / mute everything |
 | - / = | radio volume |
-| Q | mirror quality |
+| Q / E | left / right indicators, both for hazard |
+| V | cruise control |
+| Y | mirror quality |
 | P or Esc | pause |
 | ? | key hints |
 
@@ -65,6 +68,27 @@ The game is static and client-only. It has no backend, account system, analytics
 ## YouTube playback
 
 The radio starts only after a user chooses **Start Game**. The player is intentionally positioned off-screen while a compact in-game popup exposes the current song and playback controls. YouTube playback remains subject to YouTube's embed, autoplay, cookie, and regional-availability policies. A YouTube mix link is provided as a fallback.
+
+
+## Credits
+
+| Asset | Author | Source | License |
+| --- | --- | --- | --- |
+| Kloofendal 48d Partly Cloudy Pure Sky HDRI | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | CC0 1.0 |
+| asphalt_02 PBR texture set | Rob Tuytel | https://polyhaven.com/a/asphalt_02 | CC0 1.0 |
+| grass_ground texture | Charlotte Baglioni | https://polyhaven.com/a/grass_ground | CC0 1.0 |
+| brown_mud_dry texture set | Rob Tuytel | https://polyhaven.com/a/brown_mud_dry | CC0 1.0 |
+| dry_ground_01 texture | Rob Tuytel | https://polyhaven.com/a/dry_ground_01 | CC0 1.0 |
+| Red Laterite Soil Stones | Amal Kumar | https://polyhaven.com/a/red_laterite_soil_stones | CC0 1.0 |
+| Modular Electricity Poles | James Ray Cock | https://polyhaven.com/a/modular_electricity_poles | CC0 1.0 |
+| Concrete Road Barrier 02 | Amal Kumar | https://polyhaven.com/a/concrete_road_barrier_02 | CC0 1.0 |
+| Street Lamp 02 | Josh Dean | https://polyhaven.com/a/street_lamp_02 | CC0 1.0 |
+| Old Tyre | MP | https://polyhaven.com/a/old_tyre | CC0 1.0 |
+| Shrub Sorrel 01 | Rico Cilliers | https://polyhaven.com/a/shrub_sorrel_01 | CC0 1.0 |
+| Grass Medium 02 | Rico Cilliers | https://polyhaven.com/a/grass_medium_02 | CC0 1.0 |
+| Rock 09 | Jenelle van Heerden | https://polyhaven.com/a/rock_09 | CC0 1.0 |
+| Barrel 03 | Serhii Khromov | https://polyhaven.com/a/barrel_03 | CC0 1.0 |
+| Barlow Condensed | Jeremy Tribby | https://github.com/jpt/barlow | SIL OFL 1.1 |
 
 ## Prior art
 

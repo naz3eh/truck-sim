@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { TooltipProvider } from "@/components/ui/tooltip"
 import { FallbackNotice } from "@/components/FallbackNotice"
 import { Hud } from "@/components/Hud"
 import { PauseScreen } from "@/components/PauseScreen"
@@ -33,7 +32,7 @@ export function App() {
 
   return (
     <main className="app-shell">
-      <canvas ref={canvasRef} className="game-canvas" aria-label="Driver's view of a night highway" role="img" />
+      <canvas ref={canvasRef} className="game-canvas" aria-label="Driver's view of an Indian highway" role="img" />
       {services ? <LoadedApp services={services} /> : null}
     </main>
   )
@@ -51,8 +50,7 @@ function LoadedApp({ services }: { services: Services }) {
   if (!engineState) return <FallbackNotice />
 
   return (
-    <TooltipProvider delayDuration={250}>
-      <>
+    <>
         {!engineState.started ? (
           <StartPanel onStart={() => engine.startEngine(true)} onStartWithoutRadio={() => engine.startEngine(false)} />
         ) : null}
@@ -62,8 +60,7 @@ function LoadedApp({ services }: { services: Services }) {
         {engineState.contextLost ? <FallbackNotice contextLost /> : null}
         {engineState.softwareRenderer && !engineState.started ? <div className="software-note">Software rendering detected, quality lowered.</div> : null}
         <div className="sr-only" aria-live="polite">{radioAnnouncement(radioState)}</div>
-      </>
-    </TooltipProvider>
+    </>
   )
 }
 

@@ -51,6 +51,7 @@ export class AudioEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted
+    this.sfx?.horns.mute(muted)
     if (this.master && this.context) this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.context.currentTime, 0.03)
   }
 }

@@ -63,9 +63,9 @@ export class Drivetrain {
   upshiftCount = 0
   downshiftCount = 0
 
-  step(dt: number, input: { throttle: boolean; brake: boolean; manual: boolean; shiftUp: boolean; shiftDown: boolean }, speed: number, now: number): number {
-    const throttleTarget = input.throttle ? 1 : 0
-    const brakeTarget = input.brake ? 1 : 0
+  step(dt: number, input: { throttle: boolean; brake: boolean; manual: boolean; shiftUp: boolean; shiftDown: boolean; throttleAmount?: number; brakeAmount?: number }, speed: number, now: number): number {
+    const throttleTarget = clamp(input.throttleAmount ?? (input.throttle ? 1 : 0), 0, 1)
+    const brakeTarget = clamp(input.brakeAmount ?? (input.brake ? 1 : 0), 0, 1)
     const throttleRate = throttleTarget > this.throttle ? 1.8 : 4
     const brakeRate = brakeTarget > this.brake ? 3 : 5
     this.throttle += clamp(throttleTarget - this.throttle, -throttleRate * dt, throttleRate * dt)
@@ -80,7 +80,7 @@ export class Drivetrain {
     if (this.shiftTimer > 0) {
       this.shiftTimer = Math.max(0, this.shiftTimer - dt)
     } else if (this.automatic) {
-      this.updateAutomatic(input.throttle, now)
+      this.updateAutomatic(throttleTarget > 0.05, now)
     }
 
     if (input.shiftUp) this.requestShift(1, now)

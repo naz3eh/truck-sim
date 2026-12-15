@@ -56,10 +56,10 @@ export class GaugeCluster {
     this.canvas.height = 256
     this.texture = new THREE.CanvasTexture(this.canvas)
     this.texture.colorSpace = THREE.SRGBColorSpace
-    this.draw(0, 700, 0, "A1", false, true, true, true)
+    this.draw(0, 700, 0, "A1", false, true, true, true, "off", 0)
   }
 
-  update(dt: number, speedKmh: number, rpm: number, tripKm: number, gear: string, highBeam: boolean, lowBeam: boolean, parking: boolean, air: boolean): void {
+  update(dt: number, speedKmh: number, rpm: number, tripKm: number, gear: string, highBeam: boolean, lowBeam: boolean, parking: boolean, air: boolean, indicator: "off" | "left" | "right" | "hazard" = "off", cruiseKmh = 0): void {
     const stiffness = 82
     const damping = 14
     this.speedVelocity += ((speedKmh - this.displaySpeed) * stiffness - this.speedVelocity * damping) * dt
@@ -68,10 +68,10 @@ export class GaugeCluster {
     this.accumulator += dt
     if (this.accumulator < 1 / 30) return
     this.accumulator = 0
-    this.draw(this.displaySpeed, this.displayRpm, tripKm, gear, highBeam, lowBeam, parking, air)
+    this.draw(this.displaySpeed, this.displayRpm, tripKm, gear, highBeam, lowBeam, parking, air, indicator, cruiseKmh)
   }
 
-  private draw(speed: number, rpm: number, tripKm: number, gear: string, highBeam: boolean, lowBeam: boolean, parking: boolean, air: boolean): void {
+  private draw(speed: number, rpm: number, tripKm: number, gear: string, highBeam: boolean, lowBeam: boolean, parking: boolean, air: boolean, indicator: "off" | "left" | "right" | "hazard", cruiseKmh: number): void {
     const ctx = this.canvas.getContext("2d")
     if (!ctx) return
     ctx.clearRect(0, 0, 512, 256)
@@ -118,6 +118,26 @@ export class GaugeCluster {
     ctx.fillStyle = "#ffbf5f"
     ctx.font = '700 34px "Geist Variable", sans-serif'
     ctx.fillText(gear, 256, 153)
+    const blinkOn = indicator !== "off" && performance.now() / 1000 % 0.66 < 0.33
+    const arrow = (x: number, direction: -1 | 1, on: boolean) => {
+      ctx.fillStyle = on ? "#43e66f" : "#172017"
+      ctx.beginPath()
+      ctx.moveTo(x + direction * 22, 32)
+      ctx.lineTo(x - direction * 2, 18)
+      ctx.lineTo(x - direction * 2, 26)
+      ctx.lineTo(x - direction * 22, 26)
+      ctx.lineTo(x - direction * 22, 38)
+      ctx.lineTo(x - direction * 2, 38)
+      ctx.lineTo(x - direction * 2, 46)
+      ctx.closePath()
+      ctx.fill()
+    }
+    arrow(216, -1, blinkOn && (indicator === "left" || indicator === "hazard"))
+    arrow(296, 1, blinkOn && (indicator === "right" || indicator === "hazard"))
+    ctx.fillStyle = cruiseKmh > 0 ? "#43e66f" : "#172017"
+    ctx.font = '700 13px "Geist Variable", sans-serif'
+    ctx.textAlign = "center"
+    ctx.fillText(cruiseKmh > 0 ? `CRUISE ${Math.round(cruiseKmh)}` : "CRUISE", 256, 190)
     const lamp = (x: number, color: string, on: boolean, label: string) => {
       ctx.fillStyle = on ? color : "#172017"
       ctx.beginPath()
