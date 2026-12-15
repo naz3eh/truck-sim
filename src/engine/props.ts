@@ -4,6 +4,7 @@ import { hash2 } from "@/sim/random"
 import type { RoadPath } from "@/sim/road"
 import { BILLBOARD_TEXTS, DHABA_NAMES } from "./content"
 import { buildInstances, extractNodesByPrefix, findNode, type InstancedPropSet } from "./gltfProps"
+import { terrainOffset } from "./terrainHeight"
 import { applySway } from "./wind"
 
 interface Pose {
@@ -597,6 +598,7 @@ export class RoadsideProps {
       const side = hash2(slot, 6) < 0.5 ? -1 : 1
       const distance = 13 + hash2(slot, 7) * 44
       const pose = poseOnRoad(this.road, s, side * distance)
+      const groundY = pose.y + terrainOffset(s, side * distance)
       const cluster = hash2(Math.floor(slot / 5), 41)
       const present = cluster > 0.22 || hash2(slot, 42) > 0.72
       if (!present) continue
@@ -608,15 +610,15 @@ export class RoadsideProps {
       const proceduralScale = hero ? Math.max(0.0001, scale * (1 - fade)) : scale
       const index = write
       write += 1
-      this.setInstance(this.treeTrunks, index, pose.x, pose.y + 1.2 * scale, pose.z, pose.yaw, proceduralScale)
-      this.setInstance(this.treeCrowns, index, pose.x, pose.y + (2.5 + hash2(slot, 9)) * scale, pose.z, pose.yaw, proceduralScale)
+      this.setInstance(this.treeTrunks, index, pose.x, groundY + 1.2 * scale, pose.z, pose.yaw, proceduralScale)
+      this.setInstance(this.treeCrowns, index, pose.x, groundY + (2.5 + hash2(slot, 9)) * scale, pose.z, pose.yaw, proceduralScale)
       const crownOffset = 0.5 + hash2(slot, 43) * 0.55
-      this.setInstance(this.treeCrownsB, index, pose.x + Math.sin(pose.yaw) * crownOffset, pose.y + (3.05 + hash2(slot, 44)) * scale, pose.z + Math.cos(pose.yaw) * crownOffset, pose.yaw + 0.7, proceduralScale * 0.82)
+      this.setInstance(this.treeCrownsB, index, pose.x + Math.sin(pose.yaw) * crownOffset, groundY + (3.05 + hash2(slot, 44)) * scale, pose.z + Math.cos(pose.yaw) * crownOffset, pose.yaw + 0.7, proceduralScale * 0.82)
       if (hero && activeSet) {
         heroCount += 1
         const heroScale = (useOne ? 1.85 : 2.45) * Math.max(0.0001, fade)
         const lodDistance = Math.hypot(pose.x - this.playerX, pose.z - this.playerZ)
-        this.setLodInstance(activeSet, useOne ? countsOne : countsTwo, useOne ? "island_tree_01" : "island_tree_02", lodDistance, pose.x, pose.y, pose.z, hash2(slot, 17) * Math.PI * 2, heroScale)
+        this.setLodInstance(activeSet, useOne ? countsOne : countsTwo, useOne ? "island_tree_01" : "island_tree_02", lodDistance, pose.x, groundY, pose.z, hash2(slot, 17) * Math.PI * 2, heroScale)
       }
     }
     this.treeTrunks.count = write
@@ -722,11 +724,12 @@ export class RoadsideProps {
       const median = hash2(slot, 33) < 0.24
       const lateral = median ? 5.8 + hash2(slot, 34) * 1.1 : side < 0 ? side * (9.2 + hash2(slot, 35) * 17) : 20.8 + hash2(slot, 35) * 7
       const pose = poseOnRoad(this.road, s, lateral)
+      const groundY = pose.y + terrainOffset(s, lateral)
       const yaw = hash2(slot, 36) * Math.PI * 2
       const lodDistance = Math.hypot(pose.x - this.playerX, pose.z - this.playerZ)
-      if (shrub) this.setLodInstance(shrub, shrubCounts, "shrub_sorrel_01", lodDistance, pose.x, pose.y, pose.z, yaw, Math.max(0.0001, this.glbScale("shrub_sorrel_01") * (1.8 + hash2(slot, 37) * 2.2)))
-      if (grass) this.setLodInstance(grass, grassCounts, "grass_medium_02", lodDistance, pose.x, pose.y, pose.z, yaw, Math.max(0.0001, this.glbScale("grass_medium_02") * (1.1 + hash2(slot, 38) * 1.6)))
-      if (rock) this.setLodInstance(rock, rockCounts, "rock_09", lodDistance, pose.x, pose.y, pose.z, yaw, Math.max(0.0001, this.glbScale("rock_09") * (2.4 + hash2(slot, 39) * 3.8)))
+      if (shrub) this.setLodInstance(shrub, shrubCounts, "shrub_sorrel_01", lodDistance, pose.x, groundY, pose.z, yaw, Math.max(0.0001, this.glbScale("shrub_sorrel_01") * (1.8 + hash2(slot, 37) * 2.2)))
+      if (grass) this.setLodInstance(grass, grassCounts, "grass_medium_02", lodDistance, pose.x, groundY, pose.z, yaw, Math.max(0.0001, this.glbScale("grass_medium_02") * (1.1 + hash2(slot, 38) * 1.6)))
+      if (rock) this.setLodInstance(rock, rockCounts, "rock_09", lodDistance, pose.x, groundY, pose.z, yaw, Math.max(0.0001, this.glbScale("rock_09") * (2.4 + hash2(slot, 39) * 3.8)))
     }
     this.finishLodSet(shrub, shrubCounts)
     this.finishLodSet(grass, grassCounts)
@@ -796,15 +799,16 @@ export class RoadsideProps {
       const relative = s - this.playerS
       if (relative < -70 || relative > 430) continue
       const pose = poseOnRoad(this.road, s, -13.8)
-      positions.push({ x: pose.x, y: pose.y, z: pose.z, normalX: Math.cos(pose.yaw), normalZ: -Math.sin(pose.yaw) })
+      const groundY = pose.y + terrainOffset(s, -13.8)
+      positions.push({ x: pose.x, y: groundY, z: pose.z, normalX: Math.cos(pose.yaw), normalZ: -Math.sin(pose.yaw) })
       const variant = slot % 6 === 0 ? one : slot % 6 === 3 ? three : two
       const counts = slot % 6 === 0 ? countsOne : slot % 6 === 3 ? countsThree : countsTwo
       const id = slot % 6 === 0 ? "modular_electricity_poles_preset_01" : slot % 6 === 3 ? "modular_electricity_poles_preset_03" : "modular_electricity_poles_preset_02"
       const lodDistance = Math.hypot(pose.x - this.playerX, pose.z - this.playerZ)
       if (variant && lodDistance <= LOD_NEAR_DISTANCE) {
-        this.setLodInstance(variant, counts, id, lodDistance, pose.x, pose.y, pose.z, pose.yaw + Math.PI / 2, Math.max(0.0001, this.glbScale(id) * 1.35))
+        this.setLodInstance(variant, counts, id, lodDistance, pose.x, groundY, pose.z, pose.yaw + Math.PI / 2, Math.max(0.0001, this.glbScale(id) * 1.35))
       } else {
-        this.setInstance(this.utilityImpostors, impostorCount, pose.x, pose.y, pose.z, pose.yaw + Math.PI / 2)
+        this.setInstance(this.utilityImpostors, impostorCount, pose.x, groundY, pose.z, pose.yaw + Math.PI / 2)
         impostorCount += 1
       }
     }
@@ -863,7 +867,7 @@ export class RoadsideProps {
       }
       const pose = poseOnRoad(this.road, s, -8.65)
       milestone.group.visible = s > this.playerS - 80 && s < this.playerS + 520
-      milestone.group.position.set(pose.x, pose.y, pose.z)
+      milestone.group.position.set(pose.x, pose.y + terrainOffset(s, -8.65), pose.z)
       milestone.group.rotation.y = pose.yaw + Math.PI / 2
     }
   }
@@ -878,7 +882,7 @@ export class RoadsideProps {
         record.index = index
         const lateral = -(20 + hash2(index, 78) * 7)
         const pose = poseOnRoad(this.road, s, lateral)
-        record.group.position.set(pose.x, pose.y, pose.z)
+        record.group.position.set(pose.x, pose.y + terrainOffset(s, lateral), pose.z)
         record.group.rotation.y = pose.yaw + Math.PI * 0.06
       }
       record.group.visible = s > playerS - 180 && s < playerS + 560
@@ -914,7 +918,7 @@ export class RoadsideProps {
       const lateral = index % 2 === 0 ? -17 : 24
       const pose = poseOnRoad(this.road, s, lateral)
       this.billboards[i].visible = s > playerS - 160 && s < playerS + 540
-      this.billboards[i].position.set(pose.x, pose.y, pose.z)
+      this.billboards[i].position.set(pose.x, pose.y + terrainOffset(s, lateral), pose.z)
       this.billboards[i].rotation.y = pose.yaw + (lateral < 0 ? 0.18 : -0.18)
     }
   }

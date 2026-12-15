@@ -1,12 +1,15 @@
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
+import { edgeDistance, terrainOffset } from "./terrainHeight"
 
 const CHUNK_COUNT = 7
 const CHUNK_LENGTH = 192
 const ROWS = 17
-const COLS = 14
 const ROW_STEP = 12
-const OFFSETS = [-36, -7.75, -5.25, -3.5, -1.75, 0, 1.75, 3.5, 5.25, 6.75, 8.25, 13.5, 18.75, 36]
+const OFFSETS = [-420, -240, -130, -70, -36, -7.75, -5.25, -3.5, -1.75, 0, 1.75, 3.5, 5.25, 6.75, 8.25, 13.5, 18.75, 28, 40, 70, 130, 240, 420]
+const COLS = OFFSETS.length
+const ASPHALT_START = OFFSETS.indexOf(-7.75)
+const ASPHALT_END = OFFSETS.indexOf(18.75)
 
 function roadXToU(x: number): number {
   return (x + 36) / 72
@@ -110,6 +113,126 @@ interface TextureSet {
   rough: THREE.Texture
 }
 
+interface TerrainTextures {
+  grass: THREE.Texture
+  mud: THREE.Texture
+  dry: THREE.Texture
+  normal: THREE.Texture
+  rough: THREE.Texture
+}
+
+const TERRAIN_VERTEX_PARS = /* glsl */ `
+  attribute float edge;
+  varying vec3 vTerrainWorld;
+  varying vec3 vTerrainNormal;
+  varying float vTerrainEdge;
+  varying float vTerrainViewZ;
+`
+
+const TERRAIN_VERTEX_MAIN = /* glsl */ `
+  #include <begin_vertex>
+  vTerrainEdge = edge;
+`
+
+const TERRAIN_FRAGMENT_PARS = /* glsl */ `
+  uniform sampler2D uGrassDiff;
+  uniform sampler2D uMudDiff;
+  uniform sampler2D uDryDiff;
+  uniform sampler2D uMudNormal;
+  uniform sampler2D uMudRough;
+  uniform float uTexReady;
+  uniform float uTerrainDetail;
+  uniform float uNormalStrength;
+  varying vec3 vTerrainWorld;
+  varying vec3 vTerrainNormal;
+  varying float vTerrainEdge;
+  varying float vTerrainViewZ;
+
+  float terrainHash( vec2 p ) {
+    p = fract( p * vec2( 123.34, 456.21 ) );
+    p += dot( p, p + 45.32 );
+    return fract( p.x * p.y );
+  }
+
+  float terrainNoise( vec2 p ) {
+    vec2 i = floor( p );
+    vec2 f = fract( p );
+    vec2 u = f * f * ( 3.0 - 2.0 * f );
+    float a = terrainHash( i );
+    float b = terrainHash( i + vec2( 1.0, 0.0 ) );
+    float c = terrainHash( i + vec2( 0.0, 1.0 ) );
+    float d = terrainHash( i + vec2( 1.0, 1.0 ) );
+    return mix( mix( a, b, u.x ), mix( c, d, u.x ), u.y );
+  }
+
+  float terrainFbm( vec2 p ) {
+    return terrainNoise( p ) * 0.6 + terrainNoise( p * 2.03 + vec2( 11.7, 5.1 ) ) * 0.28 + terrainNoise( p * 4.11 + vec2( 3.9, 17.3 ) ) * 0.12;
+  }
+
+  vec2 terrainRot( vec2 p ) {
+    float c = 0.7986355;
+    float s = 0.6018150;
+    return vec2( c * p.x - s * p.y, s * p.x + c * p.y );
+  }
+
+  vec3 terrainSample( sampler2D tex, vec2 world ) {
+    vec2 fine = world / 5.0;
+    vec2 coarse = terrainRot( world ) / 23.0;
+    return texture2D( tex, fine ).rgb * 0.5 + texture2D( tex, coarse ).rgb * 0.5;
+  }
+
+  vec3 terrainCoarseSample( sampler2D tex, vec2 world ) {
+    return texture2D( tex, terrainRot( world ) / 23.0 ).rgb;
+  }
+
+  void terrainWeights( vec2 world, out vec3 detailW, out vec3 coarseW ) {
+    float e = vTerrainEdge;
+    float zShoulder = 1.0 - smoothstep( 0.0, 3.0, e );
+    float zMid = smoothstep( 3.0, 14.0, e ) - smoothstep( 14.0, 26.0, e );
+    float zFar = smoothstep( 14.0, 26.0, e );
+    float n18 = terrainNoise( world / 18.0 );
+    float n90 = terrainNoise( world / 90.0 );
+    float slope = 1.0 - vTerrainNormal.y;
+    float midGrass = smoothstep( 0.25, 0.75, n18 );
+    float dryPatch = smoothstep( 0.55, 0.8, n90 );
+    float slopeMud = smoothstep( 0.06, 0.2, slope );
+    detailW.x = clamp( zShoulder + zMid * ( 1.0 - midGrass ) * 0.85 + zFar * slopeMud * 0.8, 0.0, 1.0 );
+    detailW.y = clamp( zMid * midGrass * 0.9 + zFar * ( 1.0 - dryPatch ) * 0.9 + zShoulder * 0.15, 0.0, 1.0 );
+    detailW.z = clamp( zFar * dryPatch * 0.9, 0.0, 1.0 );
+    float sum = detailW.x + detailW.y + detailW.z + 0.0001;
+    detailW /= sum;
+    coarseW.x = clamp( zShoulder + zFar * slopeMud * 0.8, 0.0, 1.0 );
+    coarseW.y = clamp( 1.0 - coarseW.x - zFar * dryPatch * 0.5, 0.0, 1.0 );
+    coarseW.z = clamp( zFar * dryPatch * 0.5, 0.0, 1.0 );
+    float csum = coarseW.x + coarseW.y + coarseW.z + 0.0001;
+    coarseW /= csum;
+  }
+
+  vec3 terrainDetailColor( vec2 world ) {
+    float nMacro = terrainFbm( world / 170.0 );
+    float lum = 1.0 + ( nMacro - 0.5 ) * 0.28;
+    vec3 hue = mix( vec3( 0.95, 1.0, 0.9 ), vec3( 1.05, 0.98, 0.88 ), nMacro );
+    if ( uTerrainDetail < 0.5 ) {
+      return texture2D( uGrassDiff, world / 23.0 ).rgb * lum * hue;
+    }
+    vec3 mud = terrainSample( uMudDiff, world );
+    vec3 grass = terrainSample( uGrassDiff, world );
+    vec3 dry = terrainSample( uDryDiff, world );
+    vec3 detailW;
+    vec3 coarseW;
+    terrainWeights( world, detailW, coarseW );
+    vec3 colDetail = mud * detailW.x + grass * detailW.y + dry * detailW.z;
+    vec3 mudC = terrainCoarseSample( uMudDiff, world );
+    vec3 grassC = terrainCoarseSample( uGrassDiff, world );
+    vec3 dryC = terrainCoarseSample( uDryDiff, world );
+    vec3 colCoarse = mudC * coarseW.x + grassC * coarseW.y + dryC * coarseW.z;
+    float camDist = length( vTerrainWorld.xz - cameraPosition.xz );
+    float detailFade = 1.0 - smoothstep( 25.0, 120.0, camDist );
+    vec3 col = mix( colCoarse, colDetail, detailFade );
+    return col * lum * hue;
+  }
+`
+
 export class RoadChunks {
   private readonly road: RoadPath
   readonly group = new THREE.Group()
@@ -119,7 +242,8 @@ export class RoadChunks {
   private readonly chunks: Array<{ mesh: THREE.Mesh; decal: THREE.Mesh; geometry: THREE.BufferGeometry; start: number }> = []
   private readonly totalLength = CHUNK_COUNT * CHUNK_LENGTH
   private asphaltTextures: TextureSet | null = null
-  private gravelTextures: TextureSet | null = null
+  private terrainTextures: TerrainTextures | null = null
+  private terrainUniforms: Record<string, THREE.IUniform> | null = null
   private normalMapsEnabled = true
 
   constructor(road: RoadPath, maxAnisotropy = 4) {
@@ -147,22 +271,85 @@ export class RoadChunks {
       roughness: 0.78,
       metalness: 0,
     })
+    this.installTerrainShader()
     for (let i = 0; i < CHUNK_COUNT; i += 1) {
-      const geometry = this.createGeometry()
-      const mesh = new THREE.Mesh(geometry, [this.terrainMaterial, this.asphaltMaterial])
+      const { road, decal } = this.createGeometry()
+      const mesh = new THREE.Mesh(road, [this.terrainMaterial, this.asphaltMaterial])
       mesh.frustumCulled = true
       mesh.receiveShadow = true
-      const decal = new THREE.Mesh(geometry, this.paintMaterial)
-      decal.frustumCulled = true
-      decal.receiveShadow = true
-      decal.renderOrder = 2
-      this.group.add(mesh, decal)
+      const paint = new THREE.Mesh(decal, this.paintMaterial)
+      paint.frustumCulled = true
+      paint.receiveShadow = true
+      paint.renderOrder = 2
+      this.group.add(mesh, paint)
       const start = -96 + i * CHUNK_LENGTH
-      const chunk = { mesh, decal, geometry, start }
+      const chunk = { mesh, decal: paint, geometry: road, start }
       this.chunks.push(chunk)
       this.rewriteChunk(chunk, start)
     }
     this.loadTextures(maxAnisotropy)
+  }
+
+  private installTerrainShader(): void {
+    const material = this.terrainMaterial
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = TERRAIN_VERTEX_PARS + shader.vertexShader
+        .replace("#include <begin_vertex>", TERRAIN_VERTEX_MAIN)
+        .replace("#include <project_vertex>", /* glsl */ `
+          #include <project_vertex>
+          vTerrainWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+          vTerrainNormal = objectNormal;
+          vTerrainViewZ = - mvPosition.z;
+        `)
+      shader.fragmentShader = TERRAIN_FRAGMENT_PARS + shader.fragmentShader
+        .replace("#include <map_fragment>", /* glsl */ `
+          #ifdef USE_MAP
+            diffuseColor *= uTexReady > 0.5 ? vec4( terrainDetailColor( vTerrainWorld.xz ), 1.0 ) : texture2D( map, vMapUv );
+          #endif
+        `)
+        .replace("#include <roughnessmap_fragment>", /* glsl */ `
+          float roughnessFactor = roughness;
+          if ( uTexReady > 0.5 ) {
+            float camDistR = vTerrainViewZ;
+            float detailFadeR = ( 1.0 - smoothstep( 25.0, 120.0, camDistR ) ) * uTerrainDetail;
+            float mudRough = texture2D( uMudRough, vTerrainWorld.xz / 5.0 ).g;
+            roughnessFactor = mix( roughnessFactor, clamp( mudRough * 1.05, 0.55, 1.0 ), detailFadeR );
+          }
+        `)
+        .replace("#include <normal_fragment_maps>", /* glsl */ `
+          if ( uTexReady > 0.5 ) {
+            float camDistN = vTerrainViewZ;
+            float detailFadeN = ( 1.0 - smoothstep( 25.0, 120.0, camDistN ) ) * uTerrainDetail * uNormalStrength;
+            vec3 mapN = texture2D( uMudNormal, vTerrainWorld.xz / 5.0 ).xyz * 2.0 - 1.0;
+            vec3 worldN = normalize( vec3( mapN.x * 0.8, 1.0, mapN.y * 0.8 ) );
+            vec3 viewN = normalize( ( viewMatrix * vec4( worldN, 0.0 ) ).xyz );
+            normal = normalize( mix( normal, viewN, detailFadeN * 0.7 ) );
+          }
+        `)
+      const uniforms = shader.uniforms as Record<string, THREE.IUniform>
+      uniforms.uGrassDiff = { value: null }
+      uniforms.uMudDiff = { value: null }
+      uniforms.uDryDiff = { value: null }
+      uniforms.uMudNormal = { value: null }
+      uniforms.uMudRough = { value: null }
+      uniforms.uTexReady = { value: 0 }
+      uniforms.uTerrainDetail = { value: this.normalMapsEnabled ? 1 : 0 }
+      uniforms.uNormalStrength = { value: this.normalMapsEnabled ? 1 : 0 }
+      this.terrainUniforms = uniforms
+      const textures = this.terrainTextures
+      if (textures) this.applyTerrainTextures(textures)
+    }
+  }
+
+  private applyTerrainTextures(textures: TerrainTextures): void {
+    const uniforms = this.terrainUniforms
+    if (!uniforms) return
+    uniforms.uGrassDiff.value = textures.grass
+    uniforms.uMudDiff.value = textures.mud
+    uniforms.uDryDiff.value = textures.dry
+    uniforms.uMudNormal.value = textures.normal
+    uniforms.uMudRough.value = textures.rough
+    uniforms.uTexReady.value = 1
   }
 
   private loadTextures(maxAnisotropy: number): void {
@@ -177,13 +364,30 @@ export class RoadChunks {
         resolve(texture)
       }, undefined, reject)
     })
-    const loadSet = async (prefix: "asphalt" | "gravel", repeatX: number, repeatY: number): Promise<TextureSet> => {
+    const loadSet = async (prefix: "asphalt", repeatX: number, repeatY: number): Promise<TextureSet> => {
       const [diff, nor, rough] = await Promise.all([
         loadOne(`/textures/${prefix}_diff.webp`, true, repeatX, repeatY),
         loadOne(`/textures/${prefix}_nor.webp`, false, repeatX, repeatY),
         loadOne(`/textures/${prefix}_rough.webp`, false, repeatX, repeatY),
       ])
       return { diff, nor, rough }
+    }
+    const loadTerrain = async (): Promise<TerrainTextures> => {
+      const loadWorld = (path: string, srgb: boolean) => loader.loadAsync(path).then((texture) => {
+        texture.wrapS = THREE.RepeatWrapping
+        texture.wrapT = THREE.RepeatWrapping
+        texture.anisotropy = Math.min(8, maxAnisotropy)
+        if (srgb) texture.colorSpace = THREE.SRGBColorSpace
+        return texture
+      })
+      const [grass, mud, dry, normal, rough] = await Promise.all([
+        loadWorld("/textures/grass_ground_diff.webp", true),
+        loadWorld("/textures/brown_mud_dry_diff.webp", true),
+        loadWorld("/textures/dry_ground_01_diff.webp", true),
+        loadWorld("/textures/brown_mud_dry_nor.webp", false),
+        loadWorld("/textures/brown_mud_dry_rough.webp", false),
+      ])
+      return { grass, mud, dry, normal, rough }
     }
     void loadSet("asphalt", 24, 16).then((textures) => {
       this.asphaltTextures = textures
@@ -193,43 +397,43 @@ export class RoadChunks {
       this.asphaltMaterial.normalScale.set(1, 1)
       this.asphaltMaterial.needsUpdate = true
     }).catch(() => undefined)
-    void loadSet("gravel", 18, 12).then((textures) => {
-      this.gravelTextures = textures
-      this.terrainMaterial.map = textures.diff
-      this.terrainMaterial.roughnessMap = textures.rough
-      if (this.normalMapsEnabled) this.terrainMaterial.normalMap = textures.nor
-      this.terrainMaterial.normalScale.set(0.75, 0.75)
-      this.terrainMaterial.needsUpdate = true
+    void loadTerrain().then((textures) => {
+      this.terrainTextures = textures
+      this.applyTerrainTextures(textures)
     }).catch(() => undefined)
   }
 
   setNormalMapsEnabled(enabled: boolean): void {
     this.normalMapsEnabled = enabled
     this.asphaltMaterial.normalMap = enabled ? this.asphaltTextures?.nor ?? null : null
-    this.terrainMaterial.normalMap = enabled ? this.gravelTextures?.nor ?? null : null
     this.asphaltMaterial.needsUpdate = true
-    this.terrainMaterial.needsUpdate = true
+    const uniforms = this.terrainUniforms
+    if (uniforms) {
+      uniforms.uTerrainDetail.value = enabled ? 1 : 0
+      uniforms.uNormalStrength.value = enabled ? 1 : 0
+    }
   }
 
-  private createGeometry(): THREE.BufferGeometry {
+  private createGeometry(): { road: THREE.BufferGeometry; decal: THREE.BufferGeometry } {
     const vertexCount = ROWS * COLS
     const positions = new Float32Array(vertexCount * 3)
     const normals = new Float32Array(vertexCount * 3)
     const uvs = new Float32Array(vertexCount * 2)
     const colors = new Float32Array(vertexCount * 3)
+    const edges = new Float32Array(vertexCount)
     for (let i = 0; i < vertexCount; i += 1) normals[i * 3 + 1] = 1
     for (let row = 0; row < ROWS; row += 1) {
       for (let col = 0; col < COLS; col += 1) {
         const vertex = row * COLS + col
-        const lateral = Math.abs(OFFSETS[col])
-        const dusty = Math.max(0, 1 - lateral / 16)
-        const green = Math.min(1, Math.max(0, (lateral - 10) / 18))
-        colors[vertex * 3] = 0.78 + dusty * 0.22 - green * 0.2
-        colors[vertex * 3 + 1] = 0.72 + dusty * 0.18 + green * 0.02
-        colors[vertex * 3 + 2] = 0.55 + dusty * 0.12 - green * 0.14
+        const shade = 0.92 + ((row * 31 + col * 17) % 9) * 0.009
+        colors[vertex * 3] = shade
+        colors[vertex * 3 + 1] = shade
+        colors[vertex * 3 + 2] = shade
+        edges[vertex] = edgeDistance(OFFSETS[col])
       }
     }
     const indices: number[] = []
+    const asphaltIndices: number[] = []
     const groups: Array<{ start: number; count: number; materialIndex: number }> = []
     const pushCell = (row: number, col: number) => {
       const a = row * COLS + col
@@ -244,22 +448,34 @@ export class RoadChunks {
       for (let row = 0; row < ROWS - 1; row += 1) {
         for (let col = colStart; col < colEnd; col += 1) {
           pushCell(row, col)
+          if (materialIndex === 1) {
+            const a = row * COLS + col
+            asphaltIndices.push(a, a + 1, a + COLS, a + 1, a + COLS + 1, a + COLS)
+          }
           cursor += 6
         }
       }
       groups.push({ start, count: cursor - start, materialIndex })
     }
-    addSection(0, 1, 0)
-    addSection(1, 12, 1)
-    addSection(12, 13, 0)
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3))
-    geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3))
-    geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2))
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3))
-    geometry.setIndex(indices)
-    for (const group of groups) geometry.addGroup(group.start, group.count, group.materialIndex)
-    return geometry
+    addSection(0, ASPHALT_START, 0)
+    addSection(ASPHALT_START, ASPHALT_END, 1)
+    addSection(ASPHALT_END, COLS - 1, 0)
+    const road = new THREE.BufferGeometry()
+    road.setAttribute("position", new THREE.BufferAttribute(positions, 3))
+    road.setAttribute("normal", new THREE.BufferAttribute(normals, 3))
+    road.setAttribute("uv", new THREE.BufferAttribute(uvs, 2))
+    road.setAttribute("color", new THREE.BufferAttribute(colors, 3))
+    road.setAttribute("edge", new THREE.BufferAttribute(edges, 1))
+    road.setIndex(indices)
+    for (const group of groups) road.addGroup(group.start, group.count, group.materialIndex)
+    const decal = new THREE.BufferGeometry()
+    decal.setAttribute("position", road.getAttribute("position"))
+    decal.setAttribute("normal", road.getAttribute("normal"))
+    decal.setAttribute("uv", road.getAttribute("uv"))
+    decal.setAttribute("color", road.getAttribute("color"))
+    decal.setAttribute("edge", road.getAttribute("edge"))
+    decal.setIndex(asphaltIndices)
+    return { road, decal }
   }
 
   private riverDepth(s: number, lateral: number): number {
@@ -285,13 +501,11 @@ export class RoadChunks {
       const normalZ = sample.tangentX
       for (let col = 0; col < COLS; col += 1) {
         const lateral = OFFSETS[col]
-        const edgeLift = col === 0 || col === COLS - 1 ? Math.sin((s + lateral) * 0.025) * 1.6 + 0.4 : 0
         const bankingLift = Math.sin(sample.banking) * lateral
-        const shoulderLift = col === 0 || col === COLS - 1 ? 0 : Math.max(0, Math.abs(lateral) - 7.75) * -0.012
         positions.setXYZ(
           vertex,
           sample.x + normalX * lateral - origin.x,
-          sample.y + bankingLift + edgeLift + shoulderLift + this.riverDepth(s, lateral) - origin.y,
+          sample.y + bankingLift + terrainOffset(s, lateral) + this.riverDepth(s, lateral) - origin.y,
           sample.z + normalZ * lateral - origin.z
         )
         uvs.setXY(vertex, roadXToU(lateral), row / (ROWS - 1))
@@ -302,6 +516,7 @@ export class RoadChunks {
     uvs.needsUpdate = true
     chunk.geometry.computeVertexNormals()
     chunk.geometry.computeBoundingSphere()
+    chunk.decal.geometry.computeBoundingSphere()
     chunk.mesh.position.set(origin.x, origin.y, origin.z)
     chunk.decal.position.copy(chunk.mesh.position)
     chunk.decal.position.y += 0.012

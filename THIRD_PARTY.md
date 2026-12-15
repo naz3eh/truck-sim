@@ -25,7 +25,9 @@ Development dependencies include Vite, TypeScript, Vitest, Playwright, and ESLin
 | --- | --- | --- | --- |
 | Kloofendal 43d Clear Pure Sky HDRI | Greg Zaal | https://polyhaven.com/a/kloofendal_43d_clear_puresky | CC0 1.0 |
 | asphalt_02 PBR texture set | Rob Tuytel | https://polyhaven.com/a/asphalt_02 | CC0 1.0 |
-| gravelly_sand PBR texture set | Dario Barresi | https://polyhaven.com/a/gravelly_sand | CC0 1.0 |
+| grass_ground texture | Charlotte Baglioni | https://polyhaven.com/a/grass_ground | CC0 1.0 |
+| brown_mud_dry texture set | Rob Tuytel | https://polyhaven.com/a/brown_mud_dry | CC0 1.0 |
+| dry_ground_01 texture | Rob Tuytel | https://polyhaven.com/a/dry_ground_01 | CC0 1.0 |
 | Island Tree 01 | Rob Tuytel and Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
 | Island Tree 02 | Rob Tuytel and Rico Cilliers | https://polyhaven.com/a/island_tree_02 | CC0 1.0 |
 | Modular Electricity Poles | James Ray Cock | https://polyhaven.com/a/modular_electricity_poles | CC0 1.0 |
