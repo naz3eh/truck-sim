@@ -1,7 +1,7 @@
 import { hash2, mulberry32 } from "./random"
 import { speedLimitForS } from "./speedLimits"
 
-export type TrafficKind = "slowTruck" | "fastTruck" | "car" | "bus"
+export type TrafficKind = "slowTruck" | "fastTruck" | "car" | "bus" | "auto" | "bike"
 
 export interface TrafficVehicle {
   active: boolean
@@ -53,6 +53,7 @@ function kindFor(random: number, oncoming: boolean): TrafficKind {
 }
 
 export class TrafficSystem {
+  readonly shoulder: TrafficVehicle[] = []
   readonly sameDirection: TrafficVehicle[] = []
   readonly oncoming: TrafficVehicle[] = []
   readonly events: TrafficEvent[] = []
@@ -60,6 +61,12 @@ export class TrafficSystem {
   private random = mulberry32(20261211)
 
   constructor() {
+    for (let i = 0; i < 4; i++) {
+      const auto = i % 2 === 0
+      const speed = (auto ? 32 : 42) / 3.6
+      this.shoulder.push({ ...this.createVehicle(false, i + 40), active: true, kind: auto ? "auto" : "bike",
+        x: auto ? -6.65 : -5.4, s: i * 300 + 13, length: auto ? 2.6 : 1.9, width: auto ? 1.44 : 0.6, baseSpeed: speed, speed })
+    }
     for (let i = 0; i < SAME_COUNT; i += 1) {
       this.sameDirection.push(this.createVehicle(false, i))
     }
@@ -213,6 +220,11 @@ export class TrafficSystem {
   step(dt: number, playerS: number, playerX: number, playerSpeed: number): number {
     this.events.length = 0
     let cappedSpeed = playerSpeed
+    for (const v of this.shoulder) {
+      v.s += dt * v.speed
+      v.s -= 1200 * Math.floor((v.s - playerS + 160) / 1200)
+      v.x = (v.kind === "auto" ? -6.65 : -5.4) + 0.15 * Math.sin(v.s / 17)
+    }
 
     for (const vehicle of this.sameDirection) {
       const contactSpeed = vehicle.speed

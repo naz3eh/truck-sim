@@ -145,6 +145,7 @@ export class RoadTrees {
     const limit = this.tier === "high" ? 120 : this.tier === "medium" ? 70 : 0
     const plant = (s: number, x: number, type: THREE.InstancedMesh) => {
       if (s < player - 40 || s > player + 960) return
+      if (s > 2900 && Math.abs((s + 1500) % 3000 - 1500) < 85) return
       const sample = road.sample(s)
       const mesh = Math.hypot(s - player, x) > limit ? this.far : type
       const d = this.dummy

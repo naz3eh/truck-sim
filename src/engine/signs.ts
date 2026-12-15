@@ -84,7 +84,7 @@ export class SignPool {
       this.group.add(group)
       const record: SignRecord = { group, board, canvas, texture, leftPost, rightPost, crossbar, s: 0, slot: i }
       this.signs.push(record)
-      this.place(record, 260 + i * 420)
+      this.place(record, 260 + i * 500)
     }
 
     const speedPoleMaterial = new THREE.MeshStandardMaterial({ color: 0x384249, roughness: 0.5, metalness: 0.55 })
@@ -228,11 +228,11 @@ export class SignPool {
 
   private place(sign: SignRecord, s: number): void {
     sign.s = s
-    sign.slot = Math.floor(s / 680)
+    sign.slot = Math.floor(s / 500)
     const sample = this.road.sample(s)
     const normalX = -sample.tangentZ
     const normalZ = sample.tangentX
-    const side = sign.slot % 3 === 0 ? 0 : -8.9
+    const side = sign.slot % 6 === 0 ? 0 : -8.9
     sign.group.position.set(sample.x + normalX * side, sample.y, sample.z + normalZ * side)
     sign.group.rotation.y = yawFromTangent(sample.tangentX, sample.tangentZ)
     if (side < 0) {
@@ -270,7 +270,7 @@ export class SignPool {
       sign.board.material.emissiveIntensity += (intensity - sign.board.material.emissiveIntensity) * 0.18
     }
     for (const sign of this.signs) {
-      while (sign.s < playerS - 90) this.place(sign, sign.s + 4200)
+      while (sign.s < playerS - 90) this.place(sign, sign.s + 5000)
       sign.group.visible = sign.s > playerS - 120 && sign.s < playerS + 560
       const distance = sign.s - playerS
       let intensity = 0.05

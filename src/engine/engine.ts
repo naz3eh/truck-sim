@@ -214,7 +214,7 @@ export class TruckEngine {
     if ((Number.isFinite(captureStart) && captureStart > 0) || (Number.isFinite(captureSpeed) && captureSpeed > 0)) {
       if (Number.isFinite(captureStart) && captureStart > 0) {
         this.world.vehicle.s = captureStart
-        for (const vehicle of [...this.world.traffic.sameDirection, ...this.world.traffic.oncoming]) vehicle.s += captureStart
+        for (const vehicle of [...this.world.traffic.sameDirection, ...this.world.traffic.oncoming, ...this.world.traffic.shoulder]) vehicle.s += captureStart
         this.previousS = captureStart
         this.currentS = captureStart
       }
@@ -713,6 +713,7 @@ export class TruckEngine {
     this.roadChunks.setNormalMapsEnabled(this.quality.tier !== "low")
     this.props.setDetailScale(this.quality.tier === "medium" ? 0.4 : 1)
     this.props.trees.tier = this.quality.tier
+    this.trafficRenderer.detailRange = this.quality.tier === "low" ? 0 : this.quality.tier === "medium" ? 0.35 : 1
     this.props.trees.update(this.world.road, this.world.vehicle.s)
     this.particles.setCap(settings.particleCap)
     this.environmentFeatures.setWaterEnabled(settings.water)
@@ -807,6 +808,7 @@ export class TruckEngine {
     this.renderer.toneMappingExposure += (exposureTarget - this.renderer.toneMappingExposure) * Math.min(1, dt * 1.5)
     this.roadChunks.setWetness(this.wetness)
     this.roadChunks.update(this.world.vehicle.s)
+    this.trafficRenderer.updateShoulder(this.world.traffic.shoulder, this.world.vehicle.s)
     this.props.update(this.world.vehicle.s, dt, 1 - this.dayBlend * 0.88)
     this.signs.update(this.world.vehicle.s, this.headlightsOn)
     this.environmentFeatures.update(this.world.vehicle.s, dt)

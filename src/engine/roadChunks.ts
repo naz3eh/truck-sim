@@ -6,7 +6,7 @@ const CHUNK_COUNT = 7
 const CHUNK_LENGTH = 192
 const ROWS = 17
 const ROW_STEP = 12
-const OFFSETS = [-700, -480, -320, -210, -130, -70, -36, -7.75, -5.25, -3.5, -1.75, 0, 1.75, 3.5, 5.25, 6.75, 8.25, 13.5, 18.75, 28, 40, 70, 130, 210, 320, 480, 700]
+const OFFSETS = [-700, -480, -320, -210, -130, -70, -36, -14, -8.1, -8.05, -7.8, -7.75, -5.25, -3.5, -1.75, 0, 1.75, 3.5, 5.25, 6.75, 8.25, 13.5, 18.75, 18.8, 19.05, 19.1, 25, 28, 40, 70, 130, 210, 320, 480, 700]
 const COLS = OFFSETS.length
 const ASPHALT_START = OFFSETS.indexOf(-7.75)
 const ASPHALT_END = OFFSETS.indexOf(18.75)
@@ -125,6 +125,7 @@ interface TerrainTextures {
 const TERRAIN_VERTEX_PARS = /* glsl */ `
   attribute float edge;
   attribute vec2 fieldXZ;
+  varying float roadMetres;
   varying vec3 vTerrainWorld;
   varying vec3 vTerrainNormal;
   varying float vTerrainEdge;
@@ -138,6 +139,7 @@ const TERRAIN_VERTEX_MAIN = /* glsl */ `
 
 const TERRAIN_FRAGMENT_PARS = /* glsl */ `
   uniform sampler2D uGrassDiff;
+  varying float roadMetres;
   uniform sampler2D uSoil;
   uniform vec3 uDeep, uFresh, uStraw, uCanopy;
   uniform sampler2D uMudDiff;
@@ -190,6 +192,10 @@ const TERRAIN_FRAGMENT_PARS = /* glsl */ `
   }
 
   vec3 terrainDetailColor( vec2 world ) {
+    if (vTerrainEdge < .35) {
+      float stripe = step(1., mod(roadMetres, 2.));
+      return vec3(mix(.009, .34, mix(stripe, .5, smoothstep(45., 140., vTerrainViewZ))));
+    }
     float moisture = smoothstep(0.22, 0.78, terrainFbm(world / 255.0));
     vec3 grass = mix(uDeep, uFresh, moisture) * vec3(0.51, 0.56, 0.31);
     if ( uTerrainDetail < 0.5 ) {
@@ -282,6 +288,7 @@ export class RoadChunks {
         .replace("#include <project_vertex>", /* glsl */ `
           #include <project_vertex>
           vTerrainWorld = vec3(fieldXZ.x, 0., fieldXZ.y);
+          roadMetres = uv.y * 192.;
           vTerrainNormal = objectNormal;
           vTerrainViewZ = - mvPosition.z;
         `)
@@ -480,6 +487,7 @@ export class RoadChunks {
   }
 
   private riverDepth(s: number, lateral: number): number {
+    if (s < 2900 || edgeDistance(lateral) < 0.4) return 0
     const cycle = 3000
     const half = cycle / 2
     const distance = Math.abs(((s + half) % cycle) - half)
@@ -508,7 +516,8 @@ export class RoadChunks {
         positions.setXYZ(
           vertex,
           sample.x + normalX * lateral - origin.x,
-          sample.y + bankingLift + terrainOffset(s, lateral) + this.riverDepth(s, lateral) - origin.y,
+          sample.y + bankingLift + terrainOffset(s, lateral) + this.riverDepth(s, lateral) - origin.y
+            + (edgeDistance(lateral) > 0 && edgeDistance(lateral) < 0.34 ? 0.25 : 0),
           sample.z + normalZ * lateral - origin.z
         )
         uvs.setXY(vertex, roadXToU(lateral), row / (ROWS - 1))

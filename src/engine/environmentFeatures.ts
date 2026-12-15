@@ -121,7 +121,7 @@ export class EnvironmentFeatures {
       const s = firstRiver + i * riverSpacing
       const group = this.riverGroups[i]
       this.placeRoadAligned(group, s, 0, -3.85)
-      group.visible = this.waterEnabled && s > playerS - 180 && s < playerS + 1100
+      group.visible = this.waterEnabled && s > 0 && s > playerS - 180 && s < playerS + 1100
     }
     if (this.waterEnabled) {
       this.waterNormal.offset.x += dt * 0.018

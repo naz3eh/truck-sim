@@ -410,7 +410,7 @@ function buildBus(group: THREE.Group, variant: number, wheels: Array<{ pivot: TH
 }
 
 function buildCargoTruck(group: THREE.Group, role: TruckRole, variant: number, wheels: Array<{ pivot: THREE.Group; radius: number; front: boolean }>, lamps: LampSet): void {
-  const cabColors = role === "player" ? [0xc85335] : [0xc84432, 0x24788a, 0xd4a128, 0x3f8a76, 0x7d3f9b, 0xdad5c8]
+  const cabColors = role === "player" ? [0xc85335] : [0xe56b1a, 0x1672ad, 0x338354, 0xcb3829]
   const paint = physicalPaint(cabColors[variant % cabColors.length])
   const cab = rounded(2.58, 2.3, 2.28, 0.13, paint, 0, 1.62, -4.35)
   group.add(cab)
@@ -450,6 +450,8 @@ function buildCargoTruck(group: THREE.Group, role: TruckRole, variant: number, w
   const flapGeometry = new THREE.BoxGeometry(0.46, 0.52, 0.04)
   const tasselGeometry = new THREE.BoxGeometry(0.025, 0.22, 0.025)
   const flapParts: THREE.BufferGeometry[] = []
+  for (let i = -5; i <= 5; i++) flapParts.push(transformed(tasselGeometry, i * 0.19, 2.32, -5.56))
+  group.add(rounded(2.62, 0.12, 2.32, 0.03, standard(0xffc233, 0.6), 0, 1.52, -4.35))
   for (const x of [-1.08, 1.08]) {
     flapParts.push(transformed(flapGeometry, x, 0.38, 3.85))
     for (let i = 0; i < 5; i += 1) flapParts.push(transformed(tasselGeometry, x - 0.18 + i * 0.09, 0.08, 3.86))

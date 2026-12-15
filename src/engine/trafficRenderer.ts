@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
 import type { TrafficVehicle } from "@/sim/traffic"
+import { shoulderVehicle } from "./roadsideModels"
 import { buildLowTrafficVehicle, buildTruck, setVehicleLamps, updateVehicleWheels, type TruckRole } from "./truckModel"
 
 
@@ -40,6 +41,10 @@ function roleFor(vehicle: TrafficVehicle): TruckRole {
 }
 
 export class TrafficRenderer {
+  detailRange = 1
+  private readonly auto = shoulderVehicle(true)
+  private readonly bike = shoulderVehicle(false)
+  private readonly pose = new THREE.Object3D()
   readonly group = new THREE.Group()
   readonly sameObjects: THREE.Group[] = []
   readonly oncomingObjects: THREE.Group[] = []
@@ -51,6 +56,7 @@ export class TrafficRenderer {
 
   constructor(road: RoadPath, sameCount: number, oncomingCount: number) {
     this.road = road
+    this.group.add(this.auto, this.bike)
     for (let i = 0; i < sameCount; i += 1) {
       const role = i % 3 === 0 ? "slowTruck" : i % 3 === 1 ? "fastTruck" : i % 3 === 2 ? "car" : "bus"
       const object = buildTruck(role, i)
@@ -83,6 +89,20 @@ export class TrafficRenderer {
     return [...this.sameRoots, ...this.oncomingRoots]
   }
 
+  updateShoulder(vehicles: TrafficVehicle[], playerS: number) {
+    this.auto.count = this.bike.count = 0
+    for (const v of vehicles) {
+      if (Math.abs(v.s - playerS) > 320) continue
+      const r = this.road.sample(v.s)
+      const mesh = v.kind === "auto" ? this.auto : this.bike
+      this.pose.position.set(r.x - r.tangentZ * v.x, r.y + Math.sin(r.banking) * v.x, r.z + r.tangentX * v.x)
+      this.pose.rotation.set(0, Math.atan2(-r.tangentX, -r.tangentZ), r.banking)
+      this.pose.updateMatrix()
+      mesh.setMatrixAt(mesh.count++, this.pose.matrix)
+      mesh.instanceMatrix.needsUpdate = true
+    }
+  }
+
   update(same: readonly TrafficVehicle[], oncoming: readonly TrafficVehicle[], maxSame: number, dt = 0, night = false, time = 0, playerS = 0): void {
     this.updateList(this.sameRoots, this.sameObjects, this.sameLowObjects, same, maxSame, false, dt, night, time, playerS)
     this.updateList(this.oncomingRoots, this.oncomingObjects, this.oncomingLowObjects, oncoming, Math.max(2, Math.ceil(maxSame * 0.7)), true, dt, night, time, playerS)
@@ -106,7 +126,7 @@ export class TrafficRenderer {
         continue
       }
       root.visible = true
-      const detailed = Math.abs(relative) <= (opposite ? 105 : 85)
+      const detailed = Math.abs(relative) < this.detailRange * (opposite ? 105 : 85)
       object.visible = detailed
       low.visible = !detailed
       root.userData.mirrorHidden = !detailed

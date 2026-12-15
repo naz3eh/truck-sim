@@ -1,6 +1,8 @@
 import * as THREE from "three"
 import { hash2 } from "@/sim/random"
 import type { RoadPath } from "@/sim/road"
+import { livestock } from "./roadsideModels"
+import { terrainOffset } from "./terrainHeight"
 
 function yawFromTangent(tx: number, tz: number): number {
   return Math.atan2(-tx, -tz)
@@ -36,6 +38,7 @@ export class AmbientLife {
   private nextPlaneAt = 28
   private planeActive = false
   private readonly cowBodies: THREE.InstancedMesh
+  private readonly goats = livestock(true)
   private readonly dogBodies: THREE.InstancedMesh
   private readonly peopleBodies: THREE.InstancedMesh
   private readonly legs: THREE.InstancedMesh
@@ -77,7 +80,8 @@ export class AmbientLife {
     this.plane.visible = false
     this.group.add(this.plane)
 
-    this.cowBodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.48, 1.05, 3, 8), new THREE.MeshStandardMaterial({ color: 0xc7bba5, roughness: 0.88 }), 6)
+    this.cowBodies = livestock()
+    this.group.add(this.goats)
     this.dogBodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.2, 0.62, 3, 8), new THREE.MeshStandardMaterial({ color: 0x5b4733, roughness: 0.9 }), 6)
     this.peopleBodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.24, 1.05, 3, 8), new THREE.MeshStandardMaterial({ color: 0x315a78, roughness: 0.82 }), 6)
     this.legs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.52, 0.07), new THREE.MeshStandardMaterial({ color: 0x2a211a, roughness: 0.9 }), 48)
@@ -187,7 +191,19 @@ export class AmbientLife {
     }
   }
 
-  private placeAnimals(): void {
+  private placeAnimals(playerS: number): void {
+    const herd = Math.floor((playerS + 4200) / 5000) * 5000 + 275
+    this.goats.count = this.animalsEnabled && Math.abs(herd - playerS) < 400 ? 5 : 0
+    for (let i = 0; i < this.goats.count; i++) {
+      const s = herd + i * 1.7, x = -10 - i % 3
+      const r = this.road.sample(s)
+      this.dummy.position.set(r.x - x * r.tangentZ, r.y + terrainOffset(s, x), r.z + x * r.tangentX)
+      this.dummy.rotation.set(0, i * 2, 0)
+      this.dummy.scale.setScalar(0.55)
+      this.dummy.updateMatrix()
+      this.goats.setMatrixAt(i, this.dummy.matrix)
+    }
+    this.goats.instanceMatrix.needsUpdate = true
     let cow = 0
     let dog = 0
     let person = 0
@@ -203,13 +219,16 @@ export class AmbientLife {
       const z = sample.z + normalZ * slot.lateral
       const yaw = yawFromTangent(sample.tangentX, sample.tangentZ) + (slot.lateral < 0 ? Math.PI / 2 : -Math.PI / 2)
       const stride = slot.walking ? Math.sin(this.elapsed * (slot.type === 1 ? 6 : 3) + slot.phase) * 0.25 : 0
-      const bodyY = sample.y + (slot.type === 0 ? 0.92 : slot.type === 1 ? 0.42 : 0.98)
+      const bodyY = sample.y + (slot.type === 0 ? terrainOffset(slot.s + walk, slot.lateral) : slot.type === 1 ? 0.42 : 0.98)
       this.dummy.position.set(x, bodyY, z)
-      this.dummy.rotation.set(0, yaw, slot.type === 2 ? 0 : Math.PI / 2)
+      this.dummy.rotation.set(0, yaw, slot.type === 1 ? Math.PI / 2 : 0)
       this.dummy.scale.setScalar(slot.type === 0 ? 1 : slot.type === 1 ? 0.72 : 1)
       this.dummy.updateMatrix()
-      if (slot.type === 0 && cow < 6) this.cowBodies.setMatrixAt(cow++, this.dummy.matrix)
-      else if (slot.type === 1 && dog < 6) this.dogBodies.setMatrixAt(dog++, this.dummy.matrix)
+      if (slot.type === 0) {
+        if (cow < 3) this.cowBodies.setMatrixAt(cow++, this.dummy.matrix)
+        continue
+      }
+      if (slot.type === 1 && dog < 6) this.dogBodies.setMatrixAt(dog++, this.dummy.matrix)
       else if (slot.type === 2 && person < 6) this.peopleBodies.setMatrixAt(person++, this.dummy.matrix)
       const legCount = slot.type === 2 ? 2 : 4
       for (let leg = 0; leg < legCount && legIndex < 48; leg += 1) {
@@ -219,18 +238,13 @@ export class AmbientLife {
         const lz = z - Math.sin(yaw) * side * 0.18 + Math.cos(yaw) * end
         this.dummy.position.set(lx, sample.y + 0.28, lz)
         this.dummy.rotation.set(stride * (leg % 2 === 0 ? 1 : -1), yaw, 0)
-        this.dummy.scale.setScalar(slot.type === 0 ? 1.15 : slot.type === 1 ? 0.65 : 1)
+        this.dummy.scale.setScalar(slot.type === 1 ? 0.65 : 1)
         this.dummy.updateMatrix()
         this.legs.setMatrixAt(legIndex++, this.dummy.matrix)
       }
     }
     for (const [mesh, used] of [[this.cowBodies, cow], [this.dogBodies, dog], [this.peopleBodies, person]] as const) {
-      for (let i = used; i < 6; i += 1) {
-        this.dummy.position.set(0, -1000, 0)
-        this.dummy.scale.setScalar(0.0001)
-        this.dummy.updateMatrix()
-        mesh.setMatrixAt(i, this.dummy.matrix)
-      }
+      mesh.count = used
       mesh.instanceMatrix.needsUpdate = true
       mesh.visible = this.animalsEnabled
     }
@@ -250,6 +264,6 @@ export class AmbientLife {
     this.updateBirds(dt, playerS, skyVisibility)
     this.updatePlane(dt, playerS, dayBlend, nightBlend)
     this.ensureAnimalSlots(playerS)
-    this.placeAnimals()
+    this.placeAnimals(playerS)
   }
 }

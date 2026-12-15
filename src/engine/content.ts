@@ -7,7 +7,7 @@ export const SIGN_DESTINATIONS = [
 
 export const DHABA_NAMES = ["SHER-E-PUNJAB DHABA", "SHARMA DHABA", "CHAI & PARATHA"] as const
 export const REAR_GATE_TEXTS = ["HORN OK PLEASE", "USE DIPPER AT NIGHT", "MAA KA AASHIRWAD", "SAFE TRIP"] as const
-export const BILLBOARD_TEXTS = ["SAFE HIGHWAY, ARRIVE ALIVE"] as const
+export const BILLBOARD_TEXTS = ["HOTEL", "TYRES"] as const
 export const SERVICE_TEXTS = ["DHABA", "FUEL", "REST AREA"] as const
 export const ROAD_TEXTS = ["NH 48", "FASTAG"] as const
 

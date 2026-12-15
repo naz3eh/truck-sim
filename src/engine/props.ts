@@ -6,6 +6,8 @@ import { BILLBOARD_TEXTS, DHABA_NAMES } from "./content"
 import { buildInstances, extractNodesByPrefix, findNode, type InstancedPropSet } from "./gltfProps"
 import { terrainOffset } from "./terrainHeight"
 import { RoadTrees } from "./trees"
+import { chaiStall, PaintedParts } from "./roadsideModels"
+import { buildLowTrafficVehicle } from "./truckModel"
 import { applySway } from "./wind"
 
 interface Pose {
@@ -66,7 +68,7 @@ function makeDhabaSignTexture(name: string): THREE.CanvasTexture {
   return texture
 }
 
-function makeBillboardTexture(): THREE.CanvasTexture {
+function makeBillboardTexture(text: string): THREE.CanvasTexture {
   const canvas = document.createElement("canvas")
   canvas.width = 512
   canvas.height = 256
@@ -75,9 +77,9 @@ function makeBillboardTexture(): THREE.CanvasTexture {
     ctx.fillStyle = "#101827"
     ctx.fillRect(0, 0, 512, 256)
     ctx.fillStyle = "#e7eefc"
-    ctx.font = '700 44px "Geist Variable", sans-serif'
+    ctx.font = '900 108px "Geist Variable", sans-serif'
     ctx.textAlign = "center"
-    ctx.fillText(BILLBOARD_TEXTS[0], 256, 118)
+    ctx.fillText(text, 256, 138)
     ctx.fillStyle = "#f4ad4f"
     ctx.fillRect(96, 156, 320, 10)
   }
@@ -87,6 +89,7 @@ function makeBillboardTexture(): THREE.CanvasTexture {
 }
 
 interface DhabaRecord {
+  parked: THREE.Group
   group: THREE.Group
   signMaterial: THREE.MeshStandardMaterial
   index: number
@@ -162,9 +165,42 @@ export class RoadsideProps {
   private playerZ = 0
 
   readonly trees = new RoadTrees()
+  private readonly stalls = chaiStall()
+  private readonly transformers: THREE.InstancedMesh
+  private readonly warning = new THREE.Group()
+  private readonly hump: THREE.InstancedMesh
 
   constructor(road: RoadPath) {
     this.group.add(...this.trees.meshes)
+    const transformer = new PaintedParts()
+    transformer.box(0x4d5961, 1.3, 1.1, 0.9, 0, 3.9, 0)
+    for (let i = -1; i <= 1; i++) transformer.box(0x342824, 0.12, 0.36, 0.12, i * 0.41, 4.55, 0)
+    this.transformers = transformer.instances(2)
+    const stripes = new PaintedParts()
+    for (let i = 0; i < 24; i++) stripes.box(i % 2 ? 0xf4eee0 : 0x252525, 0.52, 0.13, 0.86, -6.98 + i * 0.52, 0.03, 0)
+    this.hump = stripes.instances(1)
+    const face = document.createElement("canvas")
+    face.width = face.height = 256
+    const ctx = face.getContext("2d")!
+    ctx.fillStyle = "#ffc52c"
+    ctx.fillRect(0, 0, 256, 256)
+    ctx.strokeStyle = "#151515"
+    ctx.lineWidth = 9
+    ctx.strokeRect(7, 7, 242, 242)
+    ctx.translate(128, 128)
+    ctx.rotate(-Math.PI / 4)
+    ctx.font = "900 34px sans-serif"
+    ctx.fillStyle = "#141414"
+    ctx.textAlign = "center"
+    for (const [i, line] of ["SPEED", "BREAKER", "AHEAD"].entries()) ctx.fillText(line, 0, i * 40 - 28)
+    const signMap = new THREE.CanvasTexture(face)
+    signMap.colorSpace = THREE.SRGBColorSpace
+    const diamond = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshStandardMaterial({ map: signMap, emissiveMap: signMap, emissive: 0x555555 }))
+    diamond.rotation.z = Math.PI / 4
+    diamond.position.y = 2.5
+    this.warning.add(diamond, new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.5, 0.1).translate(0, 1.25, -0.1), new THREE.MeshStandardMaterial()))
+    this.group.add(this.warning, this.stalls, this.transformers, this.hump)
+    this.mirrorExclusions.push(this.stalls, this.transformers, this.hump)
     this.mirrorExclusions.push(...this.trees.meshes)
     this.road = road
     const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x27313a, roughness: 0.5, metalness: 0.55 })
@@ -200,7 +236,7 @@ export class RoadsideProps {
     const catEyeGeometry = new THREE.BoxGeometry(0.12, 0.055, 0.18)
     this.catEyesWhite = new THREE.InstancedMesh(catEyeGeometry, new THREE.MeshStandardMaterial({ color: 0xdde3df, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.28, metalness: 0.2 }), 160)
     this.catEyesAmber = new THREE.InstancedMesh(catEyeGeometry, new THREE.MeshStandardMaterial({ color: 0xd99b28, emissive: 0xffb32d, emissiveIntensity: 0.16, roughness: 0.3, metalness: 0.2 }), 80)
-    this.wireMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 5), new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.55, metalness: 0.4 }), 48)
+    this.wireMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.017, 0.017, 1, 5), new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.55, metalness: 0.4 }), 84)
     this.utilityImpostors = new THREE.InstancedMesh(makeUtilityImpostorGeometry(), poleMaterial, 8)
     applySway(this.medianBushes.material)
     const smallMeshes = new Set<THREE.Object3D>([this.lampMesh, this.poolMesh, this.medianBushes, this.catEyesWhite, this.catEyesAmber, this.wireMesh, this.utilityImpostors])
@@ -217,23 +253,19 @@ export class RoadsideProps {
 
     for (let i = 0; i < 3; i += 1) this.dhabas.push(this.buildDhaba(i))
     for (let i = 0; i < 2; i += 1) this.tolls.push(this.buildToll(i))
-    for (let i = 0; i < 2; i += 1) this.billboards.push(this.buildBillboard())
+    for (const text of BILLBOARD_TEXTS) this.billboards.push(this.buildBillboard(text))
     for (let i = 0; i < 8; i += 1) {
       const group = new THREE.Group()
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.82, 0.18), new THREE.MeshStandardMaterial({ color: 0xe8e1ce, roughness: 0.68 }))
-      body.position.y = 0.41
-      body.castShadow = true
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.18, 0.2), new THREE.MeshStandardMaterial({ color: 0xe4b62e, roughness: 0.58 }))
-      top.position.y = 0.9
-      top.castShadow = true
       const canvas = document.createElement("canvas")
       canvas.width = 128
       canvas.height = 128
       const texture = new THREE.CanvasTexture(canvas)
       texture.colorSpace = THREE.SRGBColorSpace
-      const label = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), new THREE.MeshBasicMaterial({ map: texture, transparent: true }))
-      label.position.set(0, 0.48, 0.095)
-      group.add(body, top, label)
+      const label = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.26, 0.21), new THREE.MeshStandardMaterial({ color: 0x999999, roughness: 1, map: texture, emissiveMap: texture, emissive: 0x666666 }))
+      label.position.y = 0.63
+      group.scale.setScalar(1.6)
+      group.add(label)
+      group.userData.skipGtao = true
       group.userData.mirrorHidden = true
       this.mirrorExclusions.push(group)
       this.group.add(group)
@@ -279,19 +311,10 @@ export class RoadsideProps {
     }
     group.add(bulbMesh)
 
-    const truckMaterial = new THREE.MeshStandardMaterial({ color: 0x263b32, roughness: 0.72 })
-    const parkedParts: THREE.BufferGeometry[] = []
-    for (let i = 0; i < 3; i += 1) {
-      const part = new THREE.BoxGeometry(2.5, 2.5, 7)
-      part.rotateY(0.15 * (i - 1))
-      part.translate(-7 + i * 6.5, 1.25, 9)
-      parkedParts.push(part)
-    }
-    const parkedMerged = mergeGeometries(parkedParts, false)
-    const parkedMesh = new THREE.Mesh(parkedMerged, truckMaterial)
-    parkedMesh.castShadow = true
-    group.add(parkedMesh)
-    for (const part of parkedParts) part.dispose()
+    const parked = buildLowTrafficVehicle("slowTruck", index)
+    parked.position.set(0, 0, 9)
+    parked.rotation.y = Math.PI / 2
+    group.add(parked)
     const cotMaterial = new THREE.MeshStandardMaterial({ color: 0x6b4b2d, roughness: 0.9 })
     const cotParts: THREE.BufferGeometry[] = []
     for (let i = 0; i < 3; i += 1) {
@@ -306,7 +329,7 @@ export class RoadsideProps {
     this.group.add(group)
     group.userData.mirrorHidden = true
     this.mirrorExclusions.push(group)
-    return { group, signMaterial, index }
+    return { group, parked, signMaterial, index: NaN }
   }
 
   private buildToll(index: number): TollRecord {
@@ -346,9 +369,9 @@ export class RoadsideProps {
     return { group, barriers, index }
   }
 
-  private buildBillboard(): THREE.Group {
+  private buildBillboard(text: string): THREE.Group {
     const group = new THREE.Group()
-    const texture = makeBillboardTexture()
+    const texture = makeBillboardTexture(text)
     const board = new THREE.Mesh(
       new THREE.PlaneGeometry(8, 4),
       new THREE.MeshStandardMaterial({ map: texture, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.35, roughness: 0.5 })
@@ -508,6 +531,7 @@ export class RoadsideProps {
       this.updateGroundScatter()
       this.updateUtilityPoles(base)
       this.updateMilestones(base)
+      this.updateStops(playerS)
     }
     this.updateGlbFades(dt, base)
     this.updateDhabas(playerS)
@@ -587,6 +611,7 @@ export class RoadsideProps {
       const relative = s - this.playerS
       if (relative < -80 || relative > 300) continue
       for (let side = 0; side < 2; side += 1) {
+        if (side === 0 && Math.abs(s % 200 - 25) < 4) continue
         const lateral = side === 0 ? -7.95 : 20.7
         const pose = poseOnRoad(this.road, s, lateral)
         const index = write
@@ -772,6 +797,7 @@ export class RoadsideProps {
     const countsThree = this.newLodCounts()
     const positions: Array<{ x: number; y: number; z: number; normalX: number; normalZ: number }> = []
     let impostorCount = 0
+    this.transformers.count = 0
     for (let i = 0; i < 8; i += 1) {
       const slot = Math.floor(base / 72) + i
       const s = slot * 72 + 35
@@ -779,6 +805,7 @@ export class RoadsideProps {
       if (relative < -70 || relative > 430) continue
       const pose = poseOnRoad(this.road, s, -13.8)
       const groundY = pose.y + terrainOffset(s, -13.8)
+      if (slot % 6 === 0) this.setInstance(this.transformers, this.transformers.count++, pose.x, groundY, pose.z, pose.yaw)
       positions.push({ x: pose.x, y: groundY, z: pose.z, normalX: Math.cos(pose.yaw), normalZ: -Math.sin(pose.yaw) })
       const variant = slot % 6 === 0 ? one : slot % 6 === 3 ? three : two
       const counts = slot % 6 === 0 ? countsOne : slot % 6 === 3 ? countsThree : countsTwo
@@ -791,6 +818,7 @@ export class RoadsideProps {
         impostorCount += 1
       }
     }
+    this.transformers.instanceMatrix.needsUpdate = true
     this.finishLodSet(one, countsOne)
     this.finishLodSet(two, countsTwo)
     this.finishLodSet(three, countsThree)
@@ -808,13 +836,12 @@ export class RoadsideProps {
         const bz = b.z + b.normalZ * offset
         const ay = a.y + 6.9
         const by = b.y + 6.9
-        const mx = (ax + bx) / 2
-        const my = (ay + by) / 2 - 0.75
-        const mz = (az + bz) / 2
-        this.setCylinderBetween(wireIndex, ax, ay, az, mx, my, mz)
-        wireIndex += 1
-        this.setCylinderBetween(wireIndex, mx, my, mz, bx, by, bz)
-        wireIndex += 1
+        const height = (t: number) => ay + (by - ay) * t - 3.2 * t * (1 - t)
+        for (let j = 0; j < 4; j++) {
+          const t = j / 4, u = (j + 1) / 4
+          this.setCylinderBetween(wireIndex++, ax + (bx - ax) * t, height(t), az + (bz - az) * t,
+            ax + (bx - ax) * u, height(u), az + (bz - az) * u)
+        }
       }
     }
     this.wireMesh.count = wireIndex
@@ -824,31 +851,57 @@ export class RoadsideProps {
     const milestone = this.milestones[index]
     const ctx = milestone.canvas.getContext("2d")
     if (!ctx) return
-    ctx.clearRect(0, 0, 128, 128)
+    ctx.fillStyle = "#fffef0"
+    ctx.fillRect(0, 0, 128, 128)
+    ctx.fillStyle = "#ffbe00"
+    ctx.fillRect(0, 0, 128, 34)
     ctx.fillStyle = "#1d2428"
     ctx.font = "700 28px sans-serif"
     ctx.textAlign = "center"
-    ctx.fillText("NH", 64, 40)
-    ctx.fillText("48", 64, 72)
-    ctx.font = "700 24px sans-serif"
-    ctx.fillText(`${Math.max(1, Math.round(s / 1000))} km`, 64, 108)
+    ctx.fillText("NH 48", 64, 27)
+    ctx.font = "900 29px sans-serif"
+    ctx.fillText("MUMBAI", 64, 64, 118)
+    ctx.font = "900 58px sans-serif"
+    ctx.fillText(String(212 - Math.floor(s / 1000) % 212), 64, 118)
     milestone.texture.needsUpdate = true
   }
 
   private updateMilestones(base: number): void {
     const first = Math.floor((base - 100) / 200) * 200
     for (let i = 0; i < this.milestones.length; i += 1) {
-      const s = first + i * 200 + 20
+      const right = i >= 6
+      const lateral = right ? 19.65 : -8.65
+      const s = right ? Math.floor(base / 1000) * 1000 + (i - 6) * 1000 + 100 : first + i * 200 + 25
       const milestone = this.milestones[i]
       if (milestone.s !== s) {
         milestone.s = s
         this.drawMilestone(i, s)
       }
-      const pose = poseOnRoad(this.road, s, -8.65)
-      milestone.group.visible = s > this.playerS - 80 && s < this.playerS + 520
-      milestone.group.position.set(pose.x, pose.y + terrainOffset(s, -8.65), pose.z)
-      milestone.group.rotation.y = pose.yaw + Math.PI / 2
+      const pose = poseOnRoad(this.road, s, lateral)
+      milestone.group.visible = s > this.playerS - 60 && s < this.playerS + 360
+      milestone.group.position.set(pose.x, pose.y + terrainOffset(s, lateral), pose.z)
+      milestone.group.rotation.y = pose.yaw + (right ? -0.35 : 0.25)
     }
+  }
+
+  private updateStops(playerS: number) {
+    this.stalls.count = 0
+    for (let i = Math.floor((playerS - 140) / 500); i * 500 < playerS + 440; i++) {
+      const s = i * 500 + 49
+      if (s < playerS - 75 || s > playerS + 400) continue
+      const p = poseOnRoad(this.road, s, -18)
+      this.setInstance(this.stalls, this.stalls.count++, p.x, p.y + terrainOffset(s, -18), p.z, p.yaw + 0.65)
+    }
+    this.stalls.instanceMatrix.needsUpdate = true
+    const s = Math.ceil((playerS - 240) / 4000) * 4000 + 164
+    const p = poseOnRoad(this.road, s, 0)
+    this.hump.count = Number(s < playerS + 300)
+    this.setInstance(this.hump, 0, p.x, p.y, p.z, p.yaw)
+    this.hump.instanceMatrix.needsUpdate = true
+    const sign = poseOnRoad(this.road, s - 90, -9)
+    this.warning.visible = s < playerS + 400 && s > playerS + 15
+    this.warning.position.set(sign.x, sign.y, sign.z)
+    this.warning.rotation.y = sign.yaw
   }
 
   private updateDhabas(playerS: number): void {
@@ -860,6 +913,7 @@ export class RoadsideProps {
       if (record.index !== index) {
         record.index = index
         const lateral = -(20 + hash2(index, 78) * 7)
+        record.parked.visible = index % 2 === 0
         const pose = poseOnRoad(this.road, s, lateral)
         record.group.position.set(pose.x, pose.y + terrainOffset(s, lateral), pose.z)
         record.group.rotation.y = pose.yaw + Math.PI * 0.06
@@ -890,15 +944,16 @@ export class RoadsideProps {
   }
 
   private updateBillboards(playerS: number): void {
-    const firstIndex = Math.floor((playerS - 200) / 1800)
+    const firstIndex = Math.floor((playerS - 200) / 2000)
     for (let i = 0; i < this.billboards.length; i += 1) {
       const index = firstIndex + i
-      const s = index * 1800 + 760
+      const s = index * 2000 + 760
       const lateral = index % 2 === 0 ? -17 : 24
       const pose = poseOnRoad(this.road, s, lateral)
-      this.billboards[i].visible = s > playerS - 160 && s < playerS + 540
-      this.billboards[i].position.set(pose.x, pose.y + terrainOffset(s, lateral), pose.z)
-      this.billboards[i].rotation.y = pose.yaw + (lateral < 0 ? 0.18 : -0.18)
+      const board = this.billboards[Math.abs(index % 2)]
+      board.visible = s > playerS - 160 && s < playerS + 540
+      board.position.set(pose.x, pose.y + terrainOffset(s, lateral), pose.z)
+      board.rotation.y = pose.yaw + (lateral < 0 ? 0.18 : -0.18)
     }
   }
 }
