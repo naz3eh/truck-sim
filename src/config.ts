@@ -35,7 +35,7 @@ export const QUALITY = {
     shadowMap: 1024,
     gtao: false,
     smaa: true,
-    bloom: true,
+    bloom: false,
     motionBlur: false,
     dof: false,
     finish: true,

@@ -239,7 +239,7 @@ test("J cycles all four horn voices", async ({ page }) => {
 test("post-processing pass sets and pixel ratios match the quality tiers", async ({ page }) => {
   const cases = [
     { quality: "high", includes: ["gtao", "bloom", "motionBlur", "output", "smaa", "finish"], excludes: ["dof"], min: 1, max: 1.5 },
-    { quality: "medium", includes: ["bloom", "output", "smaa", "finish"], excludes: ["gtao", "motionBlur", "dof"], min: 1, max: 1 },
+    { quality: "medium", includes: ["output", "smaa", "finish"], excludes: ["gtao", "bloom", "motionBlur", "dof"], min: 1, max: 1 },
     { quality: "low", includes: [], excludes: ["gtao", "rain", "bloom", "motionBlur", "dof", "smaa", "finish"], min: 0.75, max: 0.75 },
   ] as const
   for (const item of cases) {

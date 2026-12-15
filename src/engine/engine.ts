@@ -405,7 +405,8 @@ export class TruckEngine {
 
   cycleMirrors(): void {
     this.mirrorMode = this.mirrorMode === "off" ? "low" : this.mirrorMode === "low" ? "high" : "off"
-    this.mirrors.setMode(this.mirrorMode)
+    if (this.quality.tier === "low") this.mirrors.setMode("off")
+    else this.mirrors.setMode(this.quality.tier === "medium" && this.mirrorMode === "high" ? "low" : this.mirrorMode)
     this.inputActivity()
   }
 
@@ -725,8 +726,9 @@ export class TruckEngine {
     this.finishPass.enabled = settings.finish
     this.windshieldRain.pass.enabled = this.quality.tier !== "low" && this.world.rain.activeCount() > 0
     this.windshieldRain.overlay.visible = this.quality.tier === "low" && this.world.rain.activeCount() > 0
+    this.mirrors.fps = settings.mirrorFps
     if (this.quality.tier === "low") this.mirrors.setMode("off")
-    else this.mirrors.setMode(this.mirrorMode)
+    else this.mirrors.setMode(this.quality.tier === "medium" && this.mirrorMode === "high" ? "low" : this.mirrorMode)
     this.resize()
   }
 

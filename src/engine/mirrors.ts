@@ -9,6 +9,7 @@ export class MirrorSystem {
   private readonly leftQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   private readonly rightQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   mode: "off" | "low" | "high" = "high"
+  fps = 15
   leftFrames = 0
   rightFrames = 0
   private leftTarget: THREE.WebGLRenderTarget | null = null
@@ -91,8 +92,7 @@ export class MirrorSystem {
     if (this.mode === "off") return
     this.ensureTargets()
     if (!this.leftTarget || !this.rightTarget) return
-    const fps = this.mode === "high" ? 15 : 10
-    const interval = 1 / fps
+    const interval = 1 / Math.max(1, this.fps)
     if (now - this.lastLeft >= interval) {
       this.lastLeft = now
       this.renderMirror(this.leftCamera, this.leftQuad, this.leftTarget, -1)
