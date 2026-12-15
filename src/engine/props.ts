@@ -110,7 +110,7 @@ interface LodCounts {
 }
 
 const LOD_NEAR_DISTANCE = 60
-const SMALL_LOD_NEAR_DISTANCE = 12
+const SMALL_LOD_NEAR_DISTANCE = 25
 
 const TREE_PALETTE = [0x4a5a2a, 0x3d5c2e, 0x6a6a35, 0x2c4527].map((c) => new THREE.Color(c))
 
@@ -496,7 +496,7 @@ export class RoadsideProps {
       }
       return
     }
-    const count = id === "street_lamp_02" ? 32 : id === "concrete_road_barrier_02" ? this.barrierSlots : id === "old_tyre" || id === "barrel_03" ? 24 : 80
+    const count = id === "street_lamp_02" ? 32 : id === "concrete_road_barrier_02" ? this.barrierSlots : id === "old_tyre" || id === "barrel_03" ? 24 : id === "shrub_sorrel_01" || id === "grass_medium_02" ? 240 : 80
     const instances = makeLodSet(scene, lodScene, count, new THREE.Vector3(), midScene)
     this.glbSets.set(id, instances)
     this.glbFade.set(id, 0)
@@ -555,7 +555,7 @@ export class RoadsideProps {
     this.updateStreetlights(base)
     this.updateTrees()
     this.updateBarriers(base)
-    this.updateGroundScatter(base)
+    this.updateGroundScatter()
     this.updateUtilityPoles(base)
   }
 
@@ -575,7 +575,7 @@ export class RoadsideProps {
       this.updateMedianBushes(base)
       this.updateCatEyes(base)
       this.updateBarriers(base)
-      this.updateGroundScatter(base)
+      this.updateGroundScatter()
       this.updateUtilityPoles(base)
       this.updateMilestones(base)
     }
@@ -653,6 +653,13 @@ export class RoadsideProps {
   treeStats(): { trunks: number; crowns: number; crownsB: number } {
     return { trunks: this.treeTrunks.count, crowns: this.treeCrowns.count, crownsB: this.treeCrownsB.count }
   }
+
+  scatterStats(): { shrub: number; grass: number; rock: number; near200: number } {
+    return { ...this.scatterNear200, shrub: this.lastScatterCounts.shrub, grass: this.lastScatterCounts.grass, rock: this.lastScatterCounts.rock }
+  }
+
+  private readonly scatterNear200 = { shrub: 0, grass: 0, rock: 0, near200: 0 }
+  private readonly lastScatterCounts = { shrub: 0, grass: 0, rock: 0 }
 
   private updateTrees(): void {
     const firstGrove = Math.floor((this.playerS - 140) / 170)
@@ -779,29 +786,58 @@ export class RoadsideProps {
     }
     this.finishLodSet(barriers, counts)
   }
-  private updateGroundScatter(base: number): void {
+  private updateGroundScatter(): void {
     const shrub = this.glbSets.get("shrub_sorrel_01")
     const grass = this.glbSets.get("grass_medium_02")
     const rock = this.glbSets.get("rock_09")
     const shrubCounts = this.newLodCounts()
     const grassCounts = this.newLodCounts()
     const rockCounts = this.newLodCounts()
-    for (let i = 0; i < 36; i += 1) {
-      const slot = Math.floor(base / 11) + i
-      const s = slot * 11 + hash2(slot, 31) * 9
+    const shrubFade = Math.max(0.0001, this.glbScale("shrub_sorrel_01"))
+    const grassFade = Math.max(0.0001, this.glbScale("grass_medium_02"))
+    const rockFade = Math.max(0.0001, this.glbScale("rock_09"))
+    this.scatterNear200.shrub = 0
+    this.scatterNear200.grass = 0
+    this.scatterNear200.rock = 0
+    this.scatterNear200.near200 = 0
+    const firstSlot = Math.floor((this.playerS - 60) / 5)
+    for (let i = 0; i < 120; i += 1) {
+      const slot = firstSlot + i
+      const s = slot * 5 + hash2(slot, 50) * 3.5
       const relative = s - this.playerS
-      if (relative < -50 || relative > 190) continue
-      const side = hash2(slot, 32) < 0.62 ? -1 : 1
-      const median = hash2(slot, 33) < 0.24
-      const lateral = median ? 5.8 + hash2(slot, 34) * 1.1 : side < 0 ? side * (9.2 + hash2(slot, 35) * 17) : 20.8 + hash2(slot, 35) * 7
-      const pose = poseOnRoad(this.road, s, lateral)
-      const groundY = pose.y + terrainOffset(s, lateral)
-      const yaw = hash2(slot, 36) * Math.PI * 2
-      const lodDistance = Math.hypot(pose.x - this.playerX, pose.z - this.playerZ)
-      if (shrub) this.setLodInstance(shrub, shrubCounts, "shrub_sorrel_01", lodDistance, pose.x, groundY, pose.z, yaw, Math.max(0.0001, this.glbScale("shrub_sorrel_01") * (1.8 + hash2(slot, 37) * 2.2)))
-      if (grass) this.setLodInstance(grass, grassCounts, "grass_medium_02", lodDistance, pose.x, groundY, pose.z, yaw, Math.max(0.0001, this.glbScale("grass_medium_02") * (1.1 + hash2(slot, 38) * 1.6)))
-      if (rock) this.setLodInstance(rock, rockCounts, "rock_09", lodDistance, pose.x, groundY, pose.z, yaw, Math.max(0.0001, this.glbScale("rock_09") * (2.4 + hash2(slot, 39) * 3.8)))
+      if (relative < -60 || relative > 540) continue
+      const presence = relative < 220 ? 1 : relative < 0 ? 0.9 : Math.min(0.85, 1.05 - Math.max(0, relative) / 650)
+      if (hash2(slot, 51) > presence) continue
+      const clumpPlants = relative < 220 ? 2 + Math.floor(hash2(slot, 52) * 2) : relative < 420 ? 1 + Math.floor(hash2(slot, 52) * 2) : 1
+      const rockSlot = hash2(slot, 54) < 0.07
+      for (let p = 0; p < clumpPlants; p += 1) {
+        const pick = hash2(slot * 7 + p, 55)
+        const kind = rockSlot && p === 0 ? "rock" : pick < 0.58 ? "grass" : pick < 0.9 ? "shrub" : "grass"
+        const set = kind === "rock" ? rock : kind === "shrub" ? shrub : grass
+        if (!set) continue
+        const counts = kind === "rock" ? rockCounts : kind === "shrub" ? shrubCounts : grassCounts
+        const fade = kind === "rock" ? rockFade : kind === "shrub" ? shrubFade : grassFade
+        const id = kind === "rock" ? "rock_09" : kind === "shrub" ? "shrub_sorrel_01" : "grass_medium_02"
+        const median = !rockSlot && hash2(slot * 7 + p, 56) < 0.14
+        const side = hash2(slot * 7 + p, 57) < 0.5 ? -1 : 1
+        const edgeGap = 4 + hash2(slot * 7 + p, 58) * 26
+        const lateral = median ? 5.7 + hash2(slot * 7 + p, 59) * 1.6 : side < 0 ? -(7.75 + edgeGap) : 18.75 + edgeGap
+        const clusterJitter = p === 0 ? 0 : (hash2(slot * 7 + p, 60) - 0.5) * 7
+        const pose = poseOnRoad(this.road, s + clusterJitter, lateral)
+        const groundY = pose.y + terrainOffset(s + clusterJitter, lateral)
+        const yaw = hash2(slot * 7 + p, 61) * Math.PI * 2
+        const lodDistance = Math.hypot(pose.x - this.playerX, pose.z - this.playerZ)
+        const scaleBase = kind === "rock" ? 2.4 + hash2(slot * 7 + p, 62) * 3.8 : kind === "shrub" ? 1.8 + hash2(slot * 7 + p, 62) * 2.2 : 1.1 + hash2(slot * 7 + p, 62) * 1.6
+        this.setLodInstance(set, counts, id, lodDistance, pose.x, groundY, pose.z, yaw, Math.max(0.0001, fade * scaleBase))
+        if (kind === "rock") this.scatterNear200.rock += 1
+        else if (kind === "shrub") this.scatterNear200.shrub += 1
+        else this.scatterNear200.grass += 1
+        if (lodDistance < 200 && relative > -30) this.scatterNear200.near200 += 1
+      }
     }
+    this.lastScatterCounts.shrub = shrubCounts.near + shrubCounts.mid + shrubCounts.far
+    this.lastScatterCounts.grass = grassCounts.near + grassCounts.mid + grassCounts.far
+    this.lastScatterCounts.rock = rockCounts.near + rockCounts.mid + rockCounts.far
     this.finishLodSet(shrub, shrubCounts)
     this.finishLodSet(grass, grassCounts)
     this.finishLodSet(rock, rockCounts)

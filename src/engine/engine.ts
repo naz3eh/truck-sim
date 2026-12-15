@@ -1255,6 +1255,9 @@ export class TruckEngine {
       treeStats() {
         return engine.props.treeStats()
       },
+      scatterStats() {
+        return engine.props.scatterStats()
+      },
       vehicleStats() {
         const measure = (group: THREE.Group) => {
           let drawCalls = 0
