@@ -780,7 +780,7 @@ export class TruckEngine {
     updateSwayTime(now)
     const fog = this.scene.fog as THREE.FogExp2
     const dayFog = new THREE.Color(0xb7cbe0)
-    const goldenFog = new THREE.Color(0x171833)
+    const goldenFog = new THREE.Color(0xd9b48c)
     const nightFog = new THREE.Color(0x020610)
     const fogTotal = Math.max(0.001, this.dayBlend + this.goldenBlend + this.nightBlend)
     fog.color.setRGB(
@@ -847,6 +847,7 @@ export class TruckEngine {
     const radioState = this.radio.store.getSnapshot()
     const track = TRACKS[currentTrackIndex(radioState)]
     this.cab.setSunGlare(this.dayBlend)
+    this.cab.setDashGlow(this.nightBlend, this.goldenBlend, this.engineRunning)
     this.cab.update(
       dt,
       snapshot,

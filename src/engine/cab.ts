@@ -72,6 +72,24 @@ function makeSunStripTexture(): THREE.CanvasTexture {
   return texture
 }
 
+function makeGlowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas")
+  canvas.width = 64
+  canvas.height = 64
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    const gradient = ctx.createRadialGradient(32, 32, 4, 32, 32, 32)
+    gradient.addColorStop(0, "rgba(255, 190, 110, 0.85)")
+    gradient.addColorStop(0.55, "rgba(255, 170, 90, 0.38)")
+    gradient.addColorStop(1, "rgba(255, 160, 80, 0)")
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, 64, 64)
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
 function makeDirtTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas")
   canvas.width = 512
@@ -200,10 +218,10 @@ export class CabInterior {
     }
 
     this.dashGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.9, 0.5),
-      new THREE.MeshBasicMaterial({ color: 0xff9d30, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.PlaneGeometry(1.1, 0.3),
+      new THREE.MeshBasicMaterial({ map: makeGlowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })
     )
-    this.dashGlow.position.set(0, 1.5, -0.77)
+    this.dashGlow.position.set(0, 1.52, -0.76)
     this.group.add(this.dashGlow)
 
     const wheelMaterial = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.68, bumpMap: rubberGrain, bumpScale: 0.018 })
@@ -355,6 +373,10 @@ export class CabInterior {
     this.fringeMesh.instanceMatrix.needsUpdate = true
     this.wiperLeftPivot.rotation.z = -1.42 + snapshot.wiperAngle * 0.55
     this.wiperRightPivot.rotation.z = 1.42 - snapshot.wiperAngle * 0.55
-    ;(this.dashGlow.material as THREE.MeshBasicMaterial).opacity = engineRunning ? 0.16 : 0.07
+  }
+
+  setDashGlow(nightBlend: number, goldenBlend: number, engineRunning: boolean): void {
+    const level = Math.min(1, nightBlend + goldenBlend * 0.3)
+    ;(this.dashGlow.material as THREE.MeshBasicMaterial).opacity = level * (engineRunning ? 0.16 : 0.07)
   }
 }
