@@ -397,10 +397,13 @@ export class RoadChunks {
       this.asphaltMaterial.normalScale.set(1, 1)
       this.asphaltMaterial.needsUpdate = true
     }).catch(() => undefined)
-    void loadTerrain().then((textures) => {
-      this.terrainTextures = textures
-      this.applyTerrainTextures(textures)
-    }).catch(() => undefined)
+    const loadTerrainDeferred = () => {
+      void loadTerrain().then((textures) => {
+        this.terrainTextures = textures
+        this.applyTerrainTextures(textures)
+      }).catch(() => undefined)
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => window.setTimeout(loadTerrainDeferred, 40)))
   }
 
   setNormalMapsEnabled(enabled: boolean): void {
