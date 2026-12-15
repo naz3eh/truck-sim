@@ -502,9 +502,15 @@ export class RoadsideProps {
     this.glbFade.set(id, 0)
   }
 
+  private detailScale = 1
+
+  setDetailScale(scale: number): void {
+    this.detailScale = Math.max(0.2, Math.min(1, scale))
+  }
+
   private highDetailDistance(id: string): number {
-    if (id.startsWith("modular_electricity_poles")) return 24
-    return id === "concrete_road_barrier_02" || id === "shrub_sorrel_01" || id === "grass_medium_02" || id === "rock_09" || id === "old_tyre" || id === "barrel_03" ? SMALL_LOD_NEAR_DISTANCE : LOD_NEAR_DISTANCE
+    if (id.startsWith("modular_electricity_poles")) return 24 * this.detailScale
+    return id === "concrete_road_barrier_02" || id === "shrub_sorrel_01" || id === "grass_medium_02" || id === "rock_09" || id === "old_tyre" || id === "barrel_03" ? SMALL_LOD_NEAR_DISTANCE * this.detailScale : LOD_NEAR_DISTANCE
   }
 
   private newLodCounts(): LodCounts {

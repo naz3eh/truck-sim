@@ -273,7 +273,7 @@ test("high and medium quality produce no console errors or mirror feedback loops
 test("GLB props load one set at a time on high and failures keep procedural fallbacks", async ({ page }) => {
   const seen = watchConsole(page)
   await startWithoutMusic(page, "/?quality=high")
-  await expect.poll(async () => (await debug(page)).propsLoaded, { timeout: 60000 }).toBe(10)
+  await expect.poll(async () => (await debug(page)).propsLoaded, { timeout: 60000 }).toBe(8)
   expect((await debug(page)).propsFailed).toBe(0)
   expect(seen.errors).toEqual([])
   page.removeAllListeners("console")

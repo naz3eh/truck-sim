@@ -710,6 +710,7 @@ export class TruckEngine {
     this.lighting.configureHeadlightShadows(settings.headlightShadows)
     this.lighting.configureDust(settings.particleCap >= 256 ? 150 : settings.particleCap > 0 ? 60 : 0)
     this.roadChunks.setNormalMapsEnabled(this.quality.tier !== "low")
+    this.props.setDetailScale(this.quality.tier === "medium" ? 0.4 : 1)
     this.particles.setCap(settings.particleCap)
     this.environmentFeatures.setWaterEnabled(settings.water)
     this.ambientLife.setSwitches(settings.animals, settings.birds, settings.plane)
