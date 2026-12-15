@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { mulberry32 } from "@/sim/random"
+import { hash2, mulberry32 } from "@/sim/random"
 
 const GOLDEN_HORIZON = new THREE.Color("#f0b36a")
 const GOLDEN_MID = new THREE.Color("#c9a58a")
@@ -60,9 +60,9 @@ export class SkyDome {
           float h = clamp(dir.y, 0.0, 1.0);
           vec3 low = mix(horizonColor, midColor, smoothstep(0.0, 0.32, h));
           vec3 procedural = mix(low, zenithColor, smoothstep(0.12, 0.45, h));
-          vec2 uv = vec2(atan(dir.z, dir.x) / 6.28318530718 + 0.5, 0.5 - asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265359);
+          vec2 uv = vec2(atan(dir.z, dir.x) / 6.28318530718 + 0.5, 0.5 + asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265359);
           vec3 hdri = texture2D(hdriMap, uv).rgb;
-          vec3 daySky = mix(procedural, hdri, hdriReady);
+          vec3 daySky = mix(procedural, hdri, hdriReady * smoothstep(0.0, 0.19, h));
           gl_FragColor = vec4(mix(procedural, daySky, dayBlend), 1.0);
         }
       `,
@@ -87,9 +87,11 @@ export class SkyDome {
     this.stars = new THREE.Points(starGeometry, this.starMaterial)
     this.group.add(this.stars)
 
-    this.addRidge(1500, 0.55, 70, 11, 0x8ea3b5, 0xa06a42, 0x060b16)
-    this.addRidge(2200, 0.40, 120, 23, 0xa3b5c5, 0xad7449, 0x050a14)
-    this.addRidge(3000, 0.28, 180, 37, 0xb7c8d6, 0xbb7f52, 0x040812)
+    this.addRidge(1200, 0.62, 58, 11, 0x526570, 0x895533, 0x060b16)
+    this.addRidge(1800, 0.51, 142, 23, 0x637e98, 0xa06a42, 0x050a14)
+    this.addRidge(2400, 0.42, 246, 37, 0x7996b2, 0xad7449, 0x040812)
+    this.addRidge(3200, 0.35, 410, 41, 0x99b2cc, 0xbb7f52, 0x040812)
+    this.addRidge(4200, 0.29, 630, 53, 0xb4cce4, 0xc99870, 0x040812)
   }
 
   setHdri(texture: THREE.Texture): void {
@@ -98,13 +100,17 @@ export class SkyDome {
   }
 
   private addRidge(radius: number, k: number, height: number, seed: number, day: number, golden: number, night: number): void {
-    const segments = 160
+    const segments = 640
     const positions = new Float32Array((segments + 1) * 2 * 3)
     const indices: number[] = []
     for (let i = 0; i <= segments; i += 1) {
       const angle = (i / segments) * Math.PI * 2
-      const n = Math.sin(angle * 3.1 + seed) * 0.45 + Math.sin(angle * 7.3 + seed * 0.3) * 0.25 + Math.sin(angle * 13.7) * 0.12
-      const top = 8 + height * (0.7 + n)
+      const crest = (span: number) => {
+        const j = Math.floor(i / span)
+        return THREE.MathUtils.lerp(hash2(j, seed), hash2((j + 1) % (segments / span), seed),
+          THREE.MathUtils.smoothstep(i % span / span, 0.22, 0.78))
+      }
+      const top = height * (0.63 + 0.35 * crest(32) + 0.09 * crest(8) + 0.025 * hash2(i % segments, seed))
       const x = Math.cos(angle) * radius
       const z = Math.sin(angle) * radius
       positions[i * 6] = x
@@ -121,7 +127,7 @@ export class SkyDome {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3))
     geometry.setIndex(indices)
-    const material = new THREE.MeshBasicMaterial({ color: day, fog: false })
+    const material = new THREE.MeshBasicMaterial({ color: day, fog: false, side: THREE.BackSide })
     this.ridges.push({ material, k, day: new THREE.Color(day), golden: new THREE.Color(golden), night: new THREE.Color(night) })
     const mesh = new THREE.Mesh(geometry, material)
     mesh.renderOrder = -8

@@ -251,12 +251,12 @@ export class TruckEngine {
     this.rig.add(this.particles.points)
     this.scene.add(this.rig)
     this.lighting = new LightingRig(this.scene, this.rig, this.scene)
-    loadHdriEnvironment(this.renderer, (environment) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => loadHdriEnvironment(this.renderer, (environment) => {
       if (this.disposed) return
       this.scene.environment = environment.pmrem
       this.sky.setHdri(environment.texture)
       this.lighting.setSunDirection(environment.sunDirection)
-    })
+    })))
     this.mirrors = new MirrorSystem(
       this.renderer,
       this.scene,
@@ -784,7 +784,7 @@ export class TruckEngine {
     this.nightBlend += ((this.timeOfDay === "night" ? 1 : 0) - this.nightBlend) * transition
     updateSwayTime(now)
     const fog = this.scene.fog as THREE.FogExp2
-    const dayFog = new THREE.Color(0xb7cbe0)
+    const dayFog = new THREE.Color(0xcfc3a8).lerp(new THREE.Color(0xb9c6d4), 0.65)
     const goldenFog = new THREE.Color(0xd9b48c)
     const nightFog = new THREE.Color(0x020610)
     const fogTotal = Math.max(0.001, this.dayBlend + this.goldenBlend + this.nightBlend)
@@ -796,7 +796,7 @@ export class TruckEngine {
     this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color)
     const wetTarget = this.input.rainOn ? 1 : 0
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 3)
-    fog.density = ((0.0014 * this.dayBlend + 0.0055 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 0.2)
+    fog.density = ((0.001 * this.dayBlend + 0.0055 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 0.2)
     this.scene.environmentIntensity = (1.0 * this.dayBlend + 0.45 * this.goldenBlend + 0.08 * this.nightBlend) / fogTotal
     const underFlyover = this.environmentFeatures.flyoverAmount(visualS, snapshot.x)
     const wasDim = this.flyoverDim

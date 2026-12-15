@@ -69,7 +69,7 @@ export function brightestEquirectDirection(texture: THREE.Texture): THREE.Vector
 }
 
 export function loadHdriEnvironment(renderer: THREE.WebGLRenderer, onReady: (environment: HdriEnvironment) => void): void {
-  new HDRLoader().load("/hdri/kloofendal_43d_clear_puresky_1k.hdr", (texture) => {
+  new HDRLoader().load("/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr", (texture) => {
     texture.mapping = THREE.EquirectangularReflectionMapping
     const pmremGenerator = new THREE.PMREMGenerator(renderer)
     const pmrem = pmremGenerator.fromEquirectangular(texture).texture

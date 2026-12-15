@@ -73,7 +73,7 @@ The radio starts only after a user chooses **Start Game**. The player is intenti
 
 | Asset | Author | Source | License |
 | --- | --- | --- | --- |
-| Kloofendal 43d Clear Pure Sky HDRI | Greg Zaal | https://polyhaven.com/a/kloofendal_43d_clear_puresky | CC0 1.0 |
+| Kloofendal 48d Partly Cloudy Pure Sky HDRI | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | CC0 1.0 |
 | asphalt_02 PBR texture set | Rob Tuytel | https://polyhaven.com/a/asphalt_02 | CC0 1.0 |
 | grass_ground texture | Charlotte Baglioni | https://polyhaven.com/a/grass_ground | CC0 1.0 |
 | brown_mud_dry texture set | Rob Tuytel | https://polyhaven.com/a/brown_mud_dry | CC0 1.0 |

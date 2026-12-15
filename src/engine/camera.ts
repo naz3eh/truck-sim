@@ -44,7 +44,7 @@ export class CameraController {
   constructor(rig: THREE.Group, road: RoadPath, aspect: number) {
     this.rig = rig
     this.road = road
-    this.camera = new THREE.PerspectiveCamera(62, aspect, 0.05, 4200)
+    this.camera = new THREE.PerspectiveCamera(62, aspect, 0.05, 4800)
     this.camera.rotation.order = "YXZ"
     this.rig.add(this.camera)
   }
