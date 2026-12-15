@@ -1,4 +1,7 @@
 import * as THREE from "three"
+import type { RoadPath } from "@/sim/road"
+import type { TrafficVehicle } from "@/sim/traffic"
+import { hash2 } from "@/sim/random"
 
 function makeSoftSprite(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas")
@@ -14,6 +17,47 @@ function makeSoftSprite(): THREE.CanvasTexture {
     ctx.fillRect(0, 0, 64, 64)
   }
   return new THREE.CanvasTexture(canvas)
+}
+
+export class RoadDust {
+  private readonly material = new THREE.MeshBasicMaterial({
+    color: 0xd99c5c, map: makeSoftSprite(), transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, fog: false,
+  })
+  readonly mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(), this.material, 40)
+  private readonly pose = new THREE.Object3D()
+
+  constructor() {
+    this.mesh.frustumCulled = false
+    this.mesh.userData.skipGtao = true
+    this.mesh.userData.mirrorHidden = true
+    this.material.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `
+        vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
+        mvPosition.xy += position.xy * vec2(instanceMatrix[0].x, instanceMatrix[1].y);
+        gl_Position = projectionMatrix * mvPosition;`)
+    }
+  }
+
+  update(road: RoadPath, player: number, time: number, strength: number, traffic: readonly TrafficVehicle[], count: number) {
+    this.mesh.visible = strength > 0.01
+    if (!this.mesh.visible) return
+    this.material.opacity = strength * 0.085
+    const truck = traffic.find((v, i) => i < count && v.active && (v.kind === "slowTruck" || v.kind === "fastTruck") && v.s > player + 7 && v.s < player + 125)
+    for (let i = 0; i < 40; i++) {
+      const wake = truck && i < 16
+      const age = (hash2(i, 83) + time * (wake ? 0.7 : 0.22)) % 1
+      const s = wake ? truck.s - truck.length / 2 - age * 10 : player + ((i * 3.7 - player + 150) % 145 + 145) % 145
+      const x = wake ? truck.x + (i % 2 ? 1 : -1) : -8.8 - 1.2 * hash2(i, 85)
+      const r = road.sample(s)
+      this.pose.position.set(r.x - r.tangentZ * x, r.y + age * 1.5, r.z + r.tangentX * x)
+      const size = Math.sin(Math.PI * age) * (wake ? 2 : 3)
+      this.pose.scale.set(size * 1.5, size, 1)
+      this.pose.updateMatrix()
+      this.mesh.setMatrixAt(i, this.pose.matrix)
+    }
+    this.mesh.instanceMatrix.needsUpdate = true
+  }
 }
 
 export class ParticleSystem {

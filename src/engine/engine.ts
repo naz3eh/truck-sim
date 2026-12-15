@@ -24,7 +24,7 @@ import { checkRendererSupport, type RendererSupport } from "./fallback"
 import { LightingRig } from "./lighting"
 import { loadPropSet } from "./gltfProps"
 import { MirrorSystem } from "./mirrors"
-import { ParticleSystem } from "./particles"
+import { ParticleSystem, RoadDust } from "./particles"
 import { RoadsideProps } from "./props"
 import { QualityManager } from "./quality"
 import { RoadChunks } from "./roadChunks"
@@ -140,6 +140,10 @@ export class TruckEngine {
   private readonly trafficRenderer: TrafficRenderer
   private readonly windshieldRain = new WindshieldRain()
   private readonly particles = new ParticleSystem(256)
+  private readonly roadDust = new RoadDust()
+  private readonly dayFog = new THREE.Color(0xcfc3a8).lerp(new THREE.Color(0xb9c6d4), 0.55)
+  private readonly goldenFog = new THREE.Color(0xe8a65a)
+  private readonly nightFog = new THREE.Color(0x020610)
   private readonly mirrors: MirrorSystem
   private readonly quality: QualityManager
   private readonly input: InputState = neutralInput()
@@ -245,6 +249,8 @@ export class TruckEngine {
     this.ambientLife = new AmbientLife(this.world.road)
     this.worldGroup.add(this.roadChunks.group, this.props.group, this.signs.group, this.environmentFeatures.group, this.ambientLife.group, this.trafficRenderer.group)
     this.scene.add(this.worldGroup)
+    this.worldGroup.add(this.roadDust.mesh)
+    this.props.mirrorExclusions.push(this.roadDust.mesh)
     this.scene.add(this.sky.group)
     this.playerTruck.visible = false
     this.rig.add(this.playerTruck)
@@ -792,9 +798,7 @@ export class TruckEngine {
     this.nightBlend += ((this.timeOfDay === "night" ? 1 : 0) - this.nightBlend) * transition
     updateSwayTime(now)
     const fog = this.scene.fog as THREE.FogExp2
-    const dayFog = new THREE.Color(0xcfc3a8).lerp(new THREE.Color(0xb9c6d4), 0.65)
-    const goldenFog = new THREE.Color(0xd9b48c)
-    const nightFog = new THREE.Color(0x020610)
+    const { dayFog, goldenFog, nightFog } = this
     const fogTotal = Math.max(0.001, this.dayBlend + this.goldenBlend + this.nightBlend)
     fog.color.setRGB(
       (dayFog.r * this.dayBlend + goldenFog.r * this.goldenBlend + nightFog.r * this.nightBlend) / fogTotal,
@@ -804,18 +808,21 @@ export class TruckEngine {
     this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color)
     const wetTarget = this.input.rainOn ? 1 : 0
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 3)
-    fog.density = ((0.001 * this.dayBlend + 0.0055 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 0.2)
+    fog.density = ((0.001 * this.dayBlend + 0.0014 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 0.2)
     this.scene.environmentIntensity = (1.0 * this.dayBlend + 0.45 * this.goldenBlend + 0.08 * this.nightBlend) / fogTotal
     const underFlyover = this.environmentFeatures.flyoverAmount(visualS, snapshot.x)
     const wasDim = this.flyoverDim
     this.flyoverDim += ((underFlyover > 0.05 ? 1 : 0) - this.flyoverDim) * Math.min(1, dt / (underFlyover > 0.05 ? 0.18 : 1.2))
     if (wasDim > 0.55 && underFlyover <= 0.05 && this.quality.settings.bloom) this.bloomPulse = 0.12
     this.bloomPulse = Math.max(0, this.bloomPulse - (dt / 1.2) * 0.12)
-    const exposureTarget = ((1.0 * this.dayBlend + 0.88 * this.goldenBlend + 0.82 * this.nightBlend) / fogTotal) * (1 - 0.12 * this.flyoverDim)
+    const exposureTarget = ((0.94 * this.dayBlend + 0.88 * this.goldenBlend + 0.82 * this.nightBlend) / fogTotal) * (1 - 0.12 * this.flyoverDim)
     this.renderer.toneMappingExposure += (exposureTarget - this.renderer.toneMappingExposure) * Math.min(1, dt * 1.5)
     this.roadChunks.setWetness(this.wetness)
     this.roadChunks.update(this.world.vehicle.s)
     this.trafficRenderer.updateShoulder(this.world.traffic.shoulder, this.world.vehicle.s)
+    this.roadDust.update(this.world.road, visualS, snapshot.time,
+      this.quality.tier === "low" ? 0 : (1 - this.wetness) * (this.dayBlend + this.goldenBlend),
+      snapshot.trafficSame, this.quality.settings.trafficCount)
     this.props.update(this.world.vehicle.s, dt, 1 - this.dayBlend * 0.88)
     this.signs.update(this.world.vehicle.s, this.headlightsOn)
     this.environmentFeatures.update(this.world.vehicle.s, dt)

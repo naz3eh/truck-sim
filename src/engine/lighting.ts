@@ -147,6 +147,7 @@ export class LightingRig {
   highBeam = false
   nightBlend = 0
   private readonly sunDirection = new THREE.Vector3(0.35, 0.75, -0.4).normalize()
+  private sunAzimuth = Math.atan2(0.35, -0.4)
   private readonly sunTarget = new THREE.Object3D()
   private readonly shadowRoot: THREE.Object3D
 
@@ -222,7 +223,7 @@ export class LightingRig {
   }
 
   setSunDirection(direction: THREE.Vector3): void {
-    this.sunDirection.copy(direction).normalize()
+    this.sunAzimuth = Math.atan2(direction.x, direction.z)
   }
 
   configureSunShadows(size: number): void {
@@ -244,7 +245,6 @@ export class LightingRig {
   }
 
   updateSunShadowTarget(rigPosition: THREE.Vector3): void {
-    if (!this.sun.castShadow) return
     const width = this.sun.shadow.camera.right - this.sun.shadow.camera.left
     const texel = width / Math.max(1, this.sun.shadow.mapSize.x)
     const x = Math.round(rigPosition.x / texel) * texel
@@ -266,8 +266,8 @@ export class LightingRig {
     const darkBlend = Math.min(1, nightBlend + goldenBlend * 0.55)
     this.hemisphere.intensity = dayBlend * 1.05 + goldenBlend * 0.42 + nightBlend * 0.08
     this.hemisphere.color.setRGB(
-      dayBlend * 0.62 + goldenBlend * 0.32 + nightBlend * 0.08,
-      dayBlend * 0.78 + goldenBlend * 0.38 + nightBlend * 0.12,
+      dayBlend * 0.54 + goldenBlend * 0.32 + nightBlend * 0.08,
+      dayBlend * 0.74 + goldenBlend * 0.38 + nightBlend * 0.12,
       dayBlend * 1.0 + goldenBlend * 0.58 + nightBlend * 0.32
     )
     this.hemisphere.groundColor.setRGB(
@@ -277,7 +277,9 @@ export class LightingRig {
     )
     this.ambient.intensity = dayBlend * 0.12 + goldenBlend * 0.07 + nightBlend * 0.025
 
-    this.sun.intensity = dayBlend * 3.0 + goldenBlend * 1.55 + nightBlend * 0.0
+    const elevation = THREE.MathUtils.degToRad(62 - 51 * goldenBlend)
+    this.sunDirection.set(Math.sin(this.sunAzimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(this.sunAzimuth) * Math.cos(elevation))
+    this.sun.intensity = dayBlend * 3.45 + goldenBlend * 1.55
     this.sun.color.setRGB(
       dayBlend * 1.0 + goldenBlend * 1.0 + nightBlend * 0.2,
       dayBlend * 0.95 + goldenBlend * 0.52 + nightBlend * 0.22,
