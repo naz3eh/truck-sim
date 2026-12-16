@@ -71,16 +71,36 @@ function makePaintTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext("2d")
   if (ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    ctx.fillStyle = "rgba(5, 6, 7, 0.16)"
-    for (const x of [-4.8, -2.7, 1.0, 3.2, 10.1, 12.8, 15.7, 17.6]) {
-      const px = roadXToU(x) * canvas.width
-      ctx.fillRect(px - 10, 0, 20, canvas.height)
+    for (const lane of [-3.5, 0, 3.5, 10, 13.5, 17]) {
+      for (const side of [-1, 1]) {
+        const x = roadXToU(lane + side * 0.94) * canvas.width
+        const track = ctx.createLinearGradient(x - 7, 0, x + 7, 0)
+        track.addColorStop(0, "transparent")
+        track.addColorStop(0.5, "rgba(21,18,15,0.38)")
+        track.addColorStop(1, "transparent")
+        ctx.fillStyle = track
+        ctx.fillRect(x - 7, 0, 14, canvas.height)
+      }
+      for (let i = 0; i < 9; i++) {
+        const x = roadXToU(lane) * canvas.width + sceneryRandom() * 26 - 13
+        const y = i === 0 && lane === -3.5 ? 976 : sceneryRandom() * 990
+        ctx.fillStyle = "rgba(23,20,17,0.42)"
+        ctx.fillRect(x - 9, y, 14 + sceneryRandom() * 12, 6 + sceneryRandom() * 14)
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        for (let j = 1; j < 15; j++) ctx.lineTo(x + j * 1.8, y + sceneryRandom() * 2 - j * 0.35)
+        ctx.strokeStyle = "rgba(18,15,12,0.55)"
+        ctx.stroke()
+      }
     }
-    ctx.fillStyle = "rgba(16, 15, 14, 0.2)"
-    for (let i = 0; i < 18; i += 1) {
-      const x = canvas.width * (0.39 + sceneryRandom() * 0.34)
-      const y = sceneryRandom() * canvas.height
-      ctx.fillRect(x, y, 30 + sceneryRandom() * 90, 10 + sceneryRandom() * 34)
+    for (const edge of [-5.5, 5.4, 8.1, 19]) {
+      const x = roadXToU(edge) * canvas.width
+      const shade = ctx.createLinearGradient(x - 9, 0, x + 9, 0)
+      shade.addColorStop(0, "transparent")
+      shade.addColorStop(0.5, "rgba(42,29,15,0.62)")
+      shade.addColorStop(1, "transparent")
+      ctx.fillStyle = shade
+      ctx.fillRect(x - 9, 0, 18, canvas.height)
     }
     const paint = (x: number, color: string, width: number, dashed: boolean) => {
       const px = roadXToU(x) * canvas.width
@@ -91,12 +111,12 @@ function makePaintTexture(): THREE.CanvasTexture {
         for (let y = 24; y < canvas.height; y += 128) ctx.fillRect(px - width / 2, y, width, 58)
       }
     }
-    paint(-5.25, "rgba(225,225,214,0.88)", 5, false)
-    paint(5.25, "rgba(224,194,65,0.88)", 5, false)
-    paint(8.25, "rgba(224,194,65,0.88)", 5, false)
+    paint(-5.25, "rgba(225,225,214,0.72)", 3, false)
+    paint(5.25, "rgba(224,194,65,0.72)", 3, false)
+    paint(8.25, "rgba(224,194,65,0.72)", 3, false)
     paint(18.75, "rgba(225,225,214,0.82)", 5, false)
-    paint(-1.75, "rgba(225,225,214,0.8)", 4, true)
-    paint(1.75, "rgba(225,225,214,0.8)", 4, true)
+    paint(-1.75, "rgba(225,225,214,0.69)", 3, true)
+    paint(1.75, "rgba(225,225,214,0.69)", 3, true)
     paint(11.5, "rgba(220,220,212,0.72)", 4, true)
     paint(15.1, "rgba(220,220,212,0.72)", 4, true)
   }

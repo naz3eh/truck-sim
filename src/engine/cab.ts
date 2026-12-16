@@ -226,7 +226,7 @@ export class CabInterior {
     this.group.add(this.dashGlow)
 
     const wheelMaterial = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.68, bumpMap: rubberGrain, bumpScale: 0.018 })
-    const wheelParts: THREE.BufferGeometry[] = [new THREE.TorusGeometry(0.235, 0.024, 10, 40)]
+    const wheelParts: THREE.BufferGeometry[] = [new THREE.TorusGeometry(0.25, 0.018, 10, 64)]
     for (const rotation of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
       const spoke = new THREE.BoxGeometry(0.026, 0.22, 0.025)
       spoke.translate(0, -0.1, 0)
@@ -237,9 +237,19 @@ export class CabInterior {
     const hornPad = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 24), blackMaterial)
     hornPad.rotation.x = Math.PI / 2
     this.wheelGroup.add(wheel, hornPad)
-    this.wheelGroup.position.set(0.38, 1.34, -0.88)
-    this.wheelGroup.rotation.x = -0.18
-    this.group.add(this.wheelGroup)
+    this.wheelGroup.position.set(0.38, 1.53, -0.56)
+    this.wheelGroup.rotation.x = -0.54
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.07, 0.42, 18), blackMaterial)
+    column.rotation.x = Math.PI / 2 - 0.54
+    column.position.set(0.38, 1.42, -0.74)
+    const cabin = mergedMesh([
+      boxPart(2.65, 0.08, 2.4, 0, 0.62, -0.1),
+      boxPart(0.12, 1.05, 2, 1.24, 1.18, -0.15),
+      boxPart(0.12, 1.05, 2, -1.24, 1.18, -0.15),
+      boxPart(2.6, 0.62, 0.1, 0, 0.99, -1.14),
+      boxPart(0.84, 0.04, 0.22, 0.47, 1.86, -0.91),
+    ], lowerMaterial)
+    this.group.add(this.wheelGroup, column, cabin)
 
     const pillarMaterial = new THREE.MeshStandardMaterial({ color: 0x242932, roughness: 0.72 })
     const pillars = mergedMesh([

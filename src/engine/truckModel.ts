@@ -41,15 +41,21 @@ function makeRearGateTexture(text: string): THREE.CanvasTexture {
     ctx.lineWidth = 10
     ctx.strokeRect(30, 82, 964, 340)
     ctx.fillStyle = "#f2e7c9"
-    ctx.font = 'italic 800 82px "Barlow Condensed", "Geist Variable", sans-serif'
+    ctx.font = 'italic 900 124px "Barlow Condensed", "Geist Variable", sans-serif'
     ctx.textAlign = "center"
     const words = text.split(" ")
     if (words.length > 2) {
       const middle = Math.ceil(words.length / 2)
-      ctx.fillText(words.slice(0, middle).join(" "), 512, 230)
-      ctx.fillText(words.slice(middle).join(" "), 512, 340)
+      ctx.fillText(words.slice(0, middle).join(" "), 512, 222, 900)
+      ctx.fillText(words.slice(middle).join(" "), 512, 355, 900)
     } else {
-      ctx.fillText(text, 512, 286)
+      ctx.fillText(text, 512, 286, 900)
+    }
+    for (let i = 1; i < 128; i++) {
+      const x = (i * 317) % 1024
+      ctx.fillStyle = "rgba(55,30,15,0.17)"
+      ctx.fillRect(x, 512, 3 + i % 9, -(i * 83 % 154))
+      ctx.fillRect(x, 0, 2, i * 37 % 210)
     }
     ctx.fillStyle = "#59a9c9"
     for (let x = 70; x < 1000; x += 120) {
