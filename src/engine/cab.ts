@@ -179,15 +179,15 @@ export class CabInterior {
     const amberMaterial = new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9d30, emissiveIntensity: 0.7 })
 
     const dash = box(2.45, 0.46, 0.38, dashMaterial, 0, 1.36, -1.02)
-    const lower = box(2.35, 0.48, 0.32, lowerMaterial, 0, 0.9, -0.96)
     const trim = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 0.12), new THREE.MeshStandardMaterial({ map: makeTrimTexture(), roughness: 0.8 }))
     trim.position.set(0, 1.58, -0.815)
-    const topPad = mergedMesh([
+    const padParts = [
+      boxPart(2.35, .48, .32, 0, .9, -.96),
       boxPart(2.5, 0.09, 0.32, 0, 1.65, -1.05),
       new THREE.CylinderGeometry(0.045, 0.045, 2.5, 16).rotateZ(Math.PI / 2).translate(0, 1.65, -0.89),
       ...Array.from({ length: 16 }, (_, i) => boxPart(0.012, 0.018, 0.14, -0.65 + i * 0.026, 1.699, -1.04)),
-    ], lowerMaterial)
-    this.group.add(dash, lower, trim, topPad)
+    ]
+    this.group.add(dash, trim)
 
     const cluster = new THREE.Mesh(
       new THREE.PlaneGeometry(0.78, 0.39),
@@ -247,6 +247,8 @@ export class CabInterior {
     column.rotation.x = Math.PI / 2 - 0.54
     column.position.set(0.38, 1.42, -0.74)
     const cabin = mergedMesh([
+      ...padParts,
+      boxPart(2.05, 0.022, 0.065, 0, 3.0, -1.39),
       new THREE.CylinderGeometry(0.018, 0.028, 0.63, 12).translate(-0.04, 0.97, -0.34),
       new THREE.SphereGeometry(0.055, 16, 10).translate(-0.04, 1.3, -0.34),
       new THREE.CylinderGeometry(0.065, 0.14, 0.23, 12).translate(-0.04, 0.77, -0.34),
@@ -266,8 +268,7 @@ export class CabInterior {
       boxPart(8.0, 0.06, 2.4, 0, 3.22, -0.2),
       boxPart(8.0, 0.2, 0.07, 0, 3.09, -1.4),
     ], pillarMaterial)
-    const visor = box(2.05, 0.022, 0.065, lowerMaterial, 0, 3.0, -1.39)
-    this.group.add(pillars, visor)
+    this.group.add(pillars)
     const sunStrip = new THREE.Mesh(
       new THREE.PlaneGeometry(3.18, 0.34),
       new THREE.MeshBasicMaterial({ map: makeSunStripTexture(), transparent: true, depthWrite: false, opacity: 0.72 })

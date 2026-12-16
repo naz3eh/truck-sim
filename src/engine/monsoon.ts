@@ -1,11 +1,13 @@
+import { expressway } from "./expressway"
+import type { RoadPath } from "@/sim/road"
 export { decorateCab } from "./cabTrim"
 import * as THREE from "three"
 import type { WorldSnapshot } from "@/sim/world"
 import type { RoadChunks } from "./roadChunks"
 
 // Stretch the nearest silhouettes over the water film in road coordinates.
-export function installMonsoon(road: RoadChunks, world: THREE.Group) {
-  void world
+export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadPath) {
+  const updateRoadside = expressway(world, path)
   const weather = new THREE.Vector4()
   const traffic = Array.from({length: 4}, () => new THREE.Vector3())
   const material = road.asphaltMaterial
@@ -49,6 +51,7 @@ export function installMonsoon(road: RoadChunks, world: THREE.Group) {
   return (snapshot: WorldSnapshot, wet: number, light: number, chase: boolean) => {
     const offset = chase ? 11 : 0
     const gate = 61 + Math.floor((snapshot.distance + 30)/520)*520
+    updateRoadside(snapshot.distance, gate)
     weather.set(wet, light, gate - snapshot.distance + offset, snapshot.time)
     for (let i = 0; i < traffic.length; i++) {
       const car = snapshot.trafficSame[i]

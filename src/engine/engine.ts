@@ -382,7 +382,7 @@ export class TruckEngine {
       void import("./monsoon").then(({ installMonsoon, decorateCab }) => {
         if (this.disposed) return
         decorateCab(this.cab.group, this.cab.wheelGroup)
-        this.monsoon = installMonsoon(this.roadChunks, this.worldGroup)
+        this.monsoon = installMonsoon(this.roadChunks, this.worldGroup, this.world.road)
       })
     }))
     this.store.set({ softwareRenderer: this.quality.softwareRenderer, quality: this.quality.tier })
