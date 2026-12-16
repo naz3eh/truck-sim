@@ -165,6 +165,7 @@ export class TruckEngine {
   private lastFrameTime = 0
   private previousS = 0
   private currentS = 0
+  private monsoon?: ReturnType<typeof import("./monsoon").installMonsoon>
   private wetness = 0
   private flyoverDim = 0
   private bloomPulse = 0
@@ -214,12 +215,15 @@ export class TruckEngine {
       Object.assign(this.world.traffic.sameDirection[0], { kind: "slowTruck", active: true, x: -3.5, lane: 0, targetLane: 0, s: 18, length: 10 })
       this.latestSnapshot = this.world.snapshot(this.input)
     }
-    if (preset?.startsWith("rain-")) {
+    if ((!preset && captureParams.get("rain") !== "0") || preset?.startsWith("rain-")) {
       this.input.rainOn = this.input.wipersOn = true
       this.wetness = 1
       for (let i = 0; i < 423; i++) {
         this.world.rain.step(1 / 120, true, 0, this.world.wipers.step(1 / 120, true))
       }
+      this.latestSnapshot = this.world.snapshot(this.input)
+    }
+    if (preset?.startsWith("rain-")) {
       const traffic = this.world.traffic
       Object.assign(traffic.sameDirection[0], { s: 44, x: 0, lane: 1, targetLane: 1 })
       Object.assign(traffic.sameDirection[2], { s: 17, active: true, kind: "car", x: -3.5, lane: 0, targetLane: 0, length: 4, speed: 19, baseSpeed: 19 })
@@ -374,6 +378,11 @@ export class TruckEngine {
     this.attachListeners()
     this.installDebugObject()
     this.scheduleGltfLoading()
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      void import("./monsoon").then(({ installMonsoon }) => {
+        if (!this.disposed) this.monsoon = installMonsoon(this.roadChunks, this.worldGroup)
+      })
+    }))
     this.store.set({ softwareRenderer: this.quality.softwareRenderer, quality: this.quality.tier })
     this.lastFrameTime = performance.now()
     requestAnimationFrame(this.frame)
@@ -390,6 +399,7 @@ export class TruckEngine {
 
   toggleRain(): void {
     this.input.rainOn = !this.input.rainOn
+    this.input.wipersOn = this.input.rainOn
     this.inputActivity()
   }
 
@@ -832,10 +842,11 @@ export class TruckEngine {
       (dayFog.g * this.dayBlend + goldenFog.g * this.goldenBlend + nightFog.g * this.nightBlend) / fogTotal,
       (dayFog.b * this.dayBlend + goldenFog.b * this.goldenBlend + nightFog.b * this.nightBlend) / fogTotal
     )
-    this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color)
+    this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color, this.wetness)
+    this.monsoon?.(snapshot, this.wetness, this.dayBlend + .56 * this.goldenBlend, this.cameraController.mode === "chase")
     const wetTarget = this.input.rainOn ? 1 : 0
-    this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 3)
-    fog.density = ((0.00265 * this.dayBlend + 0.0031 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 0.2)
+    this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 1.25)
+    fog.density = ((0.00265 * this.dayBlend + 0.0031 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 1.6)
     this.scene.environmentIntensity = (1.0 * this.dayBlend + 0.45 * this.goldenBlend + 0.08 * this.nightBlend) / fogTotal
     const underFlyover = this.environmentFeatures.flyoverAmount(visualS, snapshot.x)
     const wasDim = this.flyoverDim
@@ -922,6 +933,7 @@ export class TruckEngine {
     } else {
       this.windshieldRain.overlay.visible = false
     }
+    if (this.cameraController.mode === "chase") this.windshieldRain.pass.enabled = this.windshieldRain.overlay.visible = false
     this.mirrors.update(now)
     this.updateIndicators(snapshot)
 

@@ -280,7 +280,8 @@ export class LightingRig {
 
     const elevation = THREE.MathUtils.degToRad(62 - 51 * goldenBlend)
     this.sunDirection.set(Math.sin(this.sunAzimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(this.sunAzimuth) * Math.cos(elevation))
-    this.sun.intensity = dayBlend * 3.45 + goldenBlend * 1.55
+    this.sun.intensity = (dayBlend * 3.45 + goldenBlend * 1.55) * (1 - .93 * rainWet)
+    this.hemisphere.intensity *= 1 + rainWet * 1.1
     this.sun.color.setRGB(
       dayBlend * 1.0 + goldenBlend * 1.0 + nightBlend * 0.2,
       dayBlend * 0.95 + goldenBlend * 0.52 + nightBlend * 0.22,

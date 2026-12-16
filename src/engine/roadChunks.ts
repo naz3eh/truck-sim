@@ -579,8 +579,8 @@ export class RoadChunks {
   }
 
   setWetness(wet: number): void {
-    this.asphaltMaterial.roughness = 0.88 - wet * 0.62
-    const shade = 1 - wet * 0.22
+    this.asphaltMaterial.roughness = 0.88 - wet * 0.74
+    const shade = 1 - wet * 0.46
     const asphaltShade = 0.52 * shade
     this.asphaltMaterial.color.setRGB(asphaltShade, asphaltShade, asphaltShade)
     this.terrainMaterial.roughness = 0.96 - wet * 0.25
