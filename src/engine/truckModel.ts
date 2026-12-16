@@ -41,15 +41,21 @@ function makeRearGateTexture(text: string): THREE.CanvasTexture {
     ctx.lineWidth = 10
     ctx.strokeRect(30, 82, 964, 340)
     ctx.fillStyle = "#f2e7c9"
-    ctx.font = 'italic 800 82px "Barlow Condensed", "Geist Variable", sans-serif'
+    ctx.font = 'italic 900 124px "Barlow Condensed", "Geist Variable", sans-serif'
     ctx.textAlign = "center"
     const words = text.split(" ")
     if (words.length > 2) {
       const middle = Math.ceil(words.length / 2)
-      ctx.fillText(words.slice(0, middle).join(" "), 512, 230)
-      ctx.fillText(words.slice(middle).join(" "), 512, 340)
+      ctx.fillText(words.slice(0, middle).join(" "), 512, 222, 900)
+      ctx.fillText(words.slice(middle).join(" "), 512, 355, 900)
     } else {
-      ctx.fillText(text, 512, 286)
+      ctx.fillText(text, 512, 286, 900)
+    }
+    for (let i = 1; i < 128; i++) {
+      const x = (i * 317) % 1024
+      ctx.fillStyle = "rgba(55,30,15,0.17)"
+      ctx.fillRect(x, 512, 3 + i % 9, -(i * 83 % 154))
+      ctx.fillRect(x, 0, 2, i * 37 % 210)
     }
     ctx.fillStyle = "#59a9c9"
     for (let x = 70; x < 1000; x += 120) {
@@ -73,11 +79,23 @@ export function makeLiveryTexture(variant: number): THREE.CanvasTexture {
   canvas.height = 512
   const ctx = canvas.getContext("2d")
   if (ctx) {
-    const bases = ["#2f6f55", "#7d392f", "#53613a", "#355b78", "#7a5527", "#4d6c68"]
+    const bases = ["#b44919", "#7d392f", "#53613a", "#355b78", "#7a5527", "#4d6c68"]
     ctx.fillStyle = bases[variant % bases.length]
     ctx.fillRect(0, 0, 1024, 512)
     ctx.fillStyle = "#e9d68a"
     ctx.fillRect(0, 342, 1024, 76)
+    ctx.textAlign = "center"
+    ctx.font = 'bold 98px "Noto Sans Devanagari", sans-serif'
+    ctx.fillText("शुभ यात्रा", 512, 245)
+    for (const x of [125,899]) {
+      for (let i=0;i<10;i++) {
+        const a = i*Math.PI/5
+        ctx.fillStyle = i%2 ? "#167471" : "#fff2c4"
+        ctx.beginPath()
+        ctx.ellipse(x+Math.cos(a)*54,205+Math.sin(a)*54,40,15,a,0,Math.PI*2)
+        ctx.fill()
+      }
+    }
     ctx.fillStyle = "#bd342e"
     ctx.fillRect(0, 356, 1024, 24)
     ctx.fillStyle = "#1f7b78"
@@ -219,6 +237,19 @@ function makeWheelParts(): { tyre: THREE.BufferGeometry; metal: THREE.BufferGeom
 const wheelParts = makeWheelParts()
 
 
+function contactShadow() {
+  const pixels = new Uint8Array(64 * 64 * 4)
+  for (let i = 0; i < 4096; i++) {
+    const x = (i % 64 - 31.5) / 32
+    const z = (Math.floor(i / 64) - 31.5) / 32
+    pixels[4 * i + 1] = 255 * Math.max(0, 1 - x ** 4 - z ** 6)
+  }
+  const map = new THREE.DataTexture(pixels, 64, 64)
+  map.magFilter = THREE.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+
 const shared = {
   tyreMaterial: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.88, metalness: 0.02 }),
   chrome: new THREE.MeshStandardMaterial({ color: 0xb9c0c4, roughness: 0.15, metalness: 1 }),
@@ -226,7 +257,7 @@ const shared = {
   wheelVertexMaterial: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.24 }),
   lowVertexMaterial: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.08 }),
   lowLampVertexMaterial: new THREE.MeshBasicMaterial({ vertexColors: true }),
-  shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false }),
+  shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.59, alphaMap: contactShadow(), depthWrite: false }),
   shadowGeometry: new THREE.PlaneGeometry(3.4, 10.5),
 }
 
@@ -322,9 +353,15 @@ function buildCar(group: THREE.Group, variant: number, wheels: Array<{ pivot: TH
   shape.moveTo(-2.05, 0.38)
   shape.lineTo(1.85, 0.38)
   shape.lineTo(2.05, 0.72)
-  shape.lineTo(1.42, 0.88)
-  shape.lineTo(0.58, 1.34)
-  shape.lineTo(-0.7, 1.32)
+  const pickup = variant%4===1
+  const suv = variant%4===2
+  shape.lineTo(suv ? 1.83 : 1.42, suv ? 1.55 : 1.02)
+  shape.lineTo(suv ? 1.55 : .58, suv ? 1.67 : 1.34)
+  shape.lineTo(pickup ? -.15 : -.7, 1.32)
+  if (pickup) {
+    shape.lineTo(-.16,1)
+    shape.lineTo(-1.86,1)
+  }
   shape.lineTo(-1.55, 0.9)
   shape.lineTo(-2.05, 0.72)
   shape.closePath()
@@ -338,7 +375,18 @@ function buildCar(group: THREE.Group, variant: number, wheels: Array<{ pivot: TH
   const glass = glassMaterial()
   const windows = rounded(1.55, 0.46, 1.55, 0.08, glass, 0, 1.1, -0.1)
   windows.castShadow = false
-  windows.scale.z = 0.75
+  windows.scale.z = suv ? 1.62 : .75
+  if (suv) {
+    windows.position.set(0,1.29,.32)
+    windows.scale.set(1.14,1.1,1.62)
+  }
+  if (pickup) windows.position.z = -.57
+  if (suv) {
+    const rear = new THREE.Mesh(new THREE.BoxGeometry(1.48,.49,.04),glass)
+    rear.position.set(0,1.28,1.918)
+    rear.rotation.x = -.18
+    group.add(rear)
+  }
   group.add(windows)
   const mirrorGeometry = new THREE.BoxGeometry(0.08, 0.12, 0.2)
   for (const x of [-0.95, 0.95]) {

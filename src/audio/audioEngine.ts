@@ -36,8 +36,8 @@ export class AudioEngine {
     this.sfx?.starter()
   }
 
-  update(rpm: number, throttle: number, running: boolean): void {
-    this.engineVoice?.update(rpm, throttle, running)
+  update(rpm: number, throttle: number, running: boolean, speed = 0, rough = false, bump = 0): void {
+    this.engineVoice?.update(rpm, throttle, running, speed, rough, bump)
     this.sfx?.updateTurbo(rpm, throttle)
   }
 

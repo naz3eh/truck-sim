@@ -71,7 +71,7 @@ export class HornBus {
     this.output.ratio.value = 12
     // Bound the combined output even during compressor make-up gain and overlapping taps.
     const ceiling = context.createWaveShaper()
-    ceiling.curve = Float32Array.from({ length: 1025 }, (_, i) => 0.199 * Math.tanh((i / 512 - 1) / 0.199))
+    ceiling.curve = Float32Array.from({ length: 1025 }, (_, i) => 0.156 * Math.tanh((i / 512 - 1) / 0.156))
     this.output.connect(ceiling).connect(destination)
   }
 

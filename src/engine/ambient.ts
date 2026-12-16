@@ -1,3 +1,4 @@
+import { sceneryRandom } from "./preset"
 import * as THREE from "three"
 import { hash2 } from "@/sim/random"
 import type { RoadPath } from "@/sim/road"
@@ -100,18 +101,18 @@ export class AmbientLife {
   }
 
   private spawnFlock(playerS: number): void {
-    const count = 5 + Math.floor(Math.random() * 5)
-    const sample = this.road.sample(playerS + 180 + Math.random() * 120)
-    const height = sample.y + 40 + Math.random() * 50
-    const direction = Math.random() < 0.5 ? -1 : 1
+    const count = 5 + Math.floor(sceneryRandom() * 5)
+    const sample = this.road.sample(playerS + 180 + sceneryRandom() * 120)
+    const height = sample.y + 40 + sceneryRandom() * 50
+    const direction = sceneryRandom() < 0.5 ? -1 : 1
     for (let i = 0; i < count; i += 1) {
       const bird = this.birdData[i]
       bird.active = true
-      bird.x = sample.x - direction * (75 + Math.random() * 30)
-      bird.y = height + (Math.random() - 0.5) * 9
-      bird.z = sample.z + (Math.random() - 0.5) * 70
-      bird.vx = direction * (9 + Math.random() * 5)
-      bird.phase = Math.random() * Math.PI * 2
+      bird.x = sample.x - direction * (75 + sceneryRandom() * 30)
+      bird.y = height + (sceneryRandom() - 0.5) * 9
+      bird.z = sample.z + (sceneryRandom() - 0.5) * 70
+      bird.vx = direction * (9 + sceneryRandom() * 5)
+      bird.phase = sceneryRandom() * Math.PI * 2
     }
   }
 
@@ -126,7 +127,7 @@ export class AmbientLife {
   private updateBirds(dt: number, playerS: number, visibility: number): void {
     if (this.birdsEnabled && visibility > 0.05 && this.elapsed >= this.nextFlockAt) {
       this.spawnFlock(playerS)
-      this.nextFlockAt = this.elapsed + 20 + Math.random() * 20
+      this.nextFlockAt = this.elapsed + 20 + sceneryRandom() * 20
     }
     for (let i = 0; i < 16; i += 1) {
       const bird = this.birdData[i]
@@ -150,7 +151,7 @@ export class AmbientLife {
   private updatePlane(dt: number, playerS: number, dayVisibility: number, nightBlend: number): void {
     if (this.planeEnabled && this.elapsed >= this.nextPlaneAt) {
       this.spawnPlane(playerS)
-      this.nextPlaneAt = this.elapsed + 60 + Math.random() * 30
+      this.nextPlaneAt = this.elapsed + 60 + sceneryRandom() * 30
     }
     if (this.planeActive) {
       this.plane.position.x += 72 * dt

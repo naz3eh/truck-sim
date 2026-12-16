@@ -42,6 +42,7 @@ export const FinishShader = {
     vignette: { value: 0.16 },
     grain: { value: 0.012 },
     fringing: { value: 0.0005 },
+    wet: { value: 0 },
     seed: { value: 0 },
   },
   vertexShader: `
@@ -56,6 +57,7 @@ export const FinishShader = {
     uniform float vignette;
     uniform float grain;
     uniform float fringing;
+    uniform float wet;
     uniform float seed;
     varying vec2 vUv;
     float random(vec2 value) {
@@ -72,6 +74,8 @@ export const FinishShader = {
       float shade = smoothstep(0.34, 0.78, radius);
       colour *= 1.0 - vignette * shade;
       float luminance = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+      vec3 cloudy = mix(colour,vec3(luminance),.23)*vec3(.91,.98,1.03);
+      colour = mix(colour,cloudy,wet);
       float midTone = 1.0 - abs(luminance * 2.0 - 1.0);
       colour += (random(vUv * 913.0) - 0.5) * grain * (0.35 + midTone);
       gl_FragColor = vec4(colour, 1.0);

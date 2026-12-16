@@ -379,3 +379,57 @@ test("speed plate uses Barlow Condensed and clean mode removes it", async ({ pag
   await startWithoutMusic(page, "/?quality=low&clean=1")
   await expect(page.getByTestId("speed-plate")).toHaveCount(0)
 })
+
+interface SceneControls {
+  step(frames: number): void
+  metrics: { calls: number; triangles: number }
+}
+
+async function applyProductionPolicy(page: Page) {
+  const vercel = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")) as {
+    headers: Array<{ headers: Array<{ key: string; value: string }> }>
+  }
+  const csp = vercel.headers[0].headers.find((header) => header.key === "Content-Security-Policy")?.value
+  expect(csp).toBeTruthy()
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "document") {
+      await route.fallback()
+      return
+    }
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      body: await response.body(),
+      headers: { ...response.headers(), "content-security-policy": csp ?? "" },
+    })
+  })
+}
+
+for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-closeup", "rain-cab", "rain-chase", "rain-gantry"]) {
+  test(`scene budgets and console health for ${scene}`, async ({ page }) => {
+    const errors: string[] = []
+    await applyProductionPolicy(page)
+    const models: string[] = []
+    page.on("pageerror", error => errors.push(error.message))
+    page.on("console", message => { if (message.type() === "error") errors.push(message.text()) })
+    page.on("request", request => { if (/\.glb\b/.test(request.url())) models.push(request.url()) })
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", event => console.error(event.violatedDirective))
+    })
+    for (const quality of ["low", "high"]) {
+      await page.goto(`/?quality=${quality}&scene=${scene}`)
+      await page.waitForFunction(() => (window as unknown as { __H90__: SceneControls }).__H90__?.metrics?.calls > 0)
+      await page.waitForLoadState("networkidle")
+      if (scene.startsWith("rain-")) expect((await debug(page)).rainDropCount).toBeGreaterThan(20)
+      const metrics = await page.evaluate(() => {
+        const game = (window as unknown as { __H90__: SceneControls }).__H90__
+        game.step(2)
+        return game.metrics
+      })
+      expect(metrics.calls).toBeLessThanOrEqual(quality === "low" ? 120 : 400)
+      expect(metrics.triangles).toBeLessThanOrEqual(500000)
+      if (quality === "low") expect(models).toEqual([])
+      expect(errors).toEqual([])
+    }
+  })
+}

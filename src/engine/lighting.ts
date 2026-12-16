@@ -1,3 +1,4 @@
+import { sceneryRandom } from "./preset"
 import * as THREE from "three"
 
 const DAY_GROUND = new THREE.Color(0x4d5a32)
@@ -106,11 +107,11 @@ class BeamDust {
   }
 
   private reset(index: number, initial = false): void {
-    const z = initial ? -4 - Math.random() * 38 : -38 - Math.random() * 5
+    const z = initial ? -4 - sceneryRandom() * 38 : -38 - sceneryRandom() * 5
     const spread = Math.max(0.5, Math.abs(z) * 0.09)
-    this.positions[index * 3] = (Math.random() - 0.5) * spread * 1.7
+    this.positions[index * 3] = (sceneryRandom() - 0.5) * spread * 1.7
     const axisY = 1.45 + z * 0.024
-    this.positions[index * 3 + 1] = Math.max(0.12, axisY + (Math.random() - 0.5) * spread * 0.85)
+    this.positions[index * 3 + 1] = Math.max(0.12, axisY + (sceneryRandom() - 0.5) * spread * 0.85)
     this.positions[index * 3 + 2] = z
   }
 
@@ -264,7 +265,7 @@ export class LightingRig {
   update(dt: number, dayBlend: number, goldenBlend: number, nightBlend: number, rainWet: number, acceleration: number, time = 0, speed = 0): void {
     this.nightBlend = nightBlend
     const darkBlend = Math.min(1, nightBlend + goldenBlend * 0.55)
-    this.hemisphere.intensity = dayBlend * 1.05 + goldenBlend * 0.42 + nightBlend * 0.08
+    this.hemisphere.intensity = dayBlend * 1.05 + goldenBlend * 0.55 + nightBlend * 0.16
     this.hemisphere.color.setRGB(
       dayBlend * 0.54 + goldenBlend * 0.32 + nightBlend * 0.08,
       dayBlend * 0.74 + goldenBlend * 0.38 + nightBlend * 0.12,
@@ -279,7 +280,8 @@ export class LightingRig {
 
     const elevation = THREE.MathUtils.degToRad(62 - 51 * goldenBlend)
     this.sunDirection.set(Math.sin(this.sunAzimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(this.sunAzimuth) * Math.cos(elevation))
-    this.sun.intensity = dayBlend * 3.45 + goldenBlend * 1.55
+    this.sun.intensity = (dayBlend * 3.45 + goldenBlend * 1.55) * (1 - .93 * rainWet)
+    this.hemisphere.intensity *= 1 + rainWet * 1.1
     this.sun.color.setRGB(
       dayBlend * 1.0 + goldenBlend * 1.0 + nightBlend * 0.2,
       dayBlend * 0.95 + goldenBlend * 0.52 + nightBlend * 0.22,
@@ -287,7 +289,7 @@ export class LightingRig {
     )
     this.sun.visible = this.sun.intensity > 0.01
 
-    const daylightDim = 1 - dayBlend * 0.66
+    const daylightDim = 1 - dayBlend
     const targetIntensity = this.headlightsOn ? (this.highBeam ? 880 : 560) * daylightDim : 0
     const targetDistance = this.highBeam ? 220 : 140
     const targetAngle = this.highBeam ? 0.3 : 0.42

@@ -18,8 +18,11 @@ function tree(palm: boolean, banyan = false, paint = false) {
     const colors = new Float32Array(pos.count * 3)
     const tint = new THREE.Color(color)
     for (let i = 0; i < pos.count; i++) {
+      if (foliage && !palm) {
+        pos.setY(i, pos.getY(i) + (hash2(i, color) - 0.5) * 0.55)
+      }
       const h = pos.getY(i)
-      const value = foliage ? THREE.MathUtils.clamp(0.65 + (h - 3) * 0.16, 0.65, 1.2) : 1
+      const value = foliage ? THREE.MathUtils.clamp(0.65 + (h - 3) * 0.16, 0.65, 1.2) * (0.61 + 0.43 * hash2(i, 82)) : 1
       tint.clone().multiplyScalar(value).toArray(colors, i * 3)
     }
     part.setAttribute("color", new THREE.BufferAttribute(colors, 3))
@@ -112,7 +115,7 @@ function cards() {
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `
       vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
-      mvPosition.xy += position.xy * instanceMatrix[0].x;
+      mvPosition.xy += position.xy * vec2(instanceMatrix[0].x, instanceMatrix[1].y);
       gl_Position = projectionMatrix * mvPosition;`)
   }
   return new THREE.InstancedMesh(new THREE.PlaneGeometry(11, 8).translate(0, 4, 0), material, 256)
@@ -125,6 +128,7 @@ export class RoadTrees {
   readonly palm = tree(true)
   readonly far = cards()
   readonly meshes = [this.neem, this.painted, this.banyan, this.palm, this.far]
+  private readonly tint = new THREE.Color()
   private readonly dummy = new THREE.Object3D()
   tier: QualityTier = "high"
 
@@ -151,14 +155,19 @@ export class RoadTrees {
       const d = this.dummy
       d.position.set(sample.x - sample.tangentZ * x, sample.y + terrainOffset(s, x) + Math.sin(sample.banking) * x, sample.z + sample.tangentX * x)
       d.rotation.y = mesh === this.far ? 0 : hash2(s, x) * 6.28
-      d.scale.setScalar(0.84 + hash2(x, s) * 0.32)
+      const width = .72 + hash2(x, s)*.46
+      d.scale.set(width, .72 + hash2(s, 94)*.66, width*(.84 + hash2(s, 39)*.28))
+      const tone = hash2(s, 91)
+      this.tint.setRGB(.54+tone*.52, .68+tone*.32, .64+hash2(s, 85)*.36)
+      mesh.setColorAt(mesh.count, this.tint)
       d.updateMatrix()
       mesh.setMatrixAt(mesh.count++, d.matrix)
     }
     for (let i = Math.floor((player - 80) / 24); i * 24 < player + 960; i++) {
-      const x = 11 + hash2(i, 2) * 5
-      plant(24 * i + hash2(i, 5) * 11, -x, x < 14 ? this.painted : this.neem)
-      plant(24 * i + 10 + hash2(i, 6) * 9, 22 + hash2(i, 7) * 16, this.neem)
+      const x = 12 + hash2(i, 2) * 5
+      const species = hash2(i, 31)
+      if (species>.1) plant(24*i + hash2(i,5)*19, -x, species>.83 ? this.palm : x<14 ? this.painted : this.neem)
+      plant(24*i + hash2(i,6)*20, 26+hash2(i,7)*16, hash2(i,46)>.74 ? this.palm : this.neem)
     }
     for (let i = Math.floor((player - 120) / 400); i * 400 < player + 960; i++) {
       for (let j = 0; j < 4; j++) plant(i * 400 + 33 + j * 9, -32 - hash2(i, j) * 9, this.palm)
@@ -168,6 +177,9 @@ export class RoadTrees {
       for (let j = 0; j < 3; j++) plant(dhaba + 13 + j * 6, -25 - hash2(i, j) * 6, this.palm)
     }
     for (let i = Math.floor((player - 200) / 600); i * 600 < player + 960; i++) plant(i * 600 + 96, 29, this.banyan)
-    for (const m of this.meshes) m.instanceMatrix.needsUpdate = true
+    for (const m of this.meshes) {
+      m.instanceMatrix.needsUpdate = true
+      if (m.instanceColor) m.instanceColor.needsUpdate = true
+    }
   }
 }

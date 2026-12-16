@@ -36,6 +36,7 @@ export class SkyDome {
         horizonColor: { value: DAY_HORIZON.clone() },
         midColor: { value: DAY_MID.clone() },
         zenithColor: { value: DAY_ZENITH.clone() },
+        cloud: { value: new THREE.Vector2() },
         dayBlend: { value: 1 },
         hdriMap: { value: blankTexture() },
         hdriReady: { value: 0 },
@@ -51,6 +52,7 @@ export class SkyDome {
         uniform vec3 horizonColor;
         uniform vec3 midColor;
         uniform vec3 zenithColor;
+        uniform vec2 cloud;
         uniform float dayBlend;
         uniform sampler2D hdriMap;
         uniform float hdriReady;
@@ -63,7 +65,9 @@ export class SkyDome {
           vec2 uv = vec2(atan(dir.z, dir.x) / 6.28318530718 + 0.5, 0.5 + asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265359);
           vec3 hdri = texture2D(hdriMap, uv).rgb;
           vec3 daySky = mix(procedural, hdri, hdriReady * smoothstep(0.0, 0.19, h));
-          gl_FragColor = vec4(mix(procedural, daySky, dayBlend), 1.0);
+          float veil = .85 - .62*h + .09*min(1.,hdri.g);
+          vec3 grey = vec3(.84,.91,1.) * veil * cloud.y;
+          gl_FragColor = vec4(mix(mix(procedural,daySky,dayBlend),grey,cloud.x),1.);
         }
       `,
     })
@@ -134,7 +138,8 @@ export class SkyDome {
     this.group.add(mesh)
   }
 
-  update(nightBlend: number, goldenBlend = 0, dayBlend = 0, fogColor?: THREE.Color): void {
+  update(nightBlend: number, goldenBlend = 0, dayBlend = 0, fogColor?: THREE.Color, wet = 0): void {
+    this.material.uniforms.cloud.value.set(wet, dayBlend + .5*goldenBlend + .012*nightBlend)
     this.blend = nightBlend
     const total = Math.max(0.001, nightBlend + goldenBlend + dayBlend)
     const weights: Array<[number, { horizon: THREE.Color; mid: THREE.Color; zenith: THREE.Color }]> = [
@@ -160,7 +165,7 @@ export class SkyDome {
       zenith.b += palette.zenith.b * weight
     }
     this.material.uniforms.dayBlend.value = dayBlend
-    this.starMaterial.opacity = Math.max(0, nightBlend * 0.9 - goldenBlend * 0.15)
+    this.starMaterial.opacity = Math.max(0, nightBlend * (1-wet) * 0.9 - goldenBlend * 0.15)
     const haze = fogColor ?? this.fallbackFog
     const wNight = nightBlend / total
     const wGolden = goldenBlend / total
