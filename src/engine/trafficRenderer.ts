@@ -65,6 +65,7 @@ export class TrafficRenderer {
       low.visible = false
       const root = new THREE.Group()
       root.add(object, low)
+      root.userData.trafficPair = true
       this.sameObjects.push(object)
       this.sameLowObjects.push(low)
       this.sameRoots.push(root)
@@ -78,6 +79,7 @@ export class TrafficRenderer {
       low.visible = false
       const root = new THREE.Group()
       root.add(object, low)
+      root.userData.trafficPair = true
       this.oncomingObjects.push(object)
       this.oncomingLowObjects.push(low)
       this.oncomingRoots.push(root)
