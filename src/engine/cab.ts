@@ -182,7 +182,11 @@ export class CabInterior {
     const lower = box(2.35, 0.48, 0.32, lowerMaterial, 0, 0.9, -0.96)
     const trim = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 0.12), new THREE.MeshStandardMaterial({ map: makeTrimTexture(), roughness: 0.8 }))
     trim.position.set(0, 1.58, -0.815)
-    const topPad = box(2.5, 0.09, 0.32, lowerMaterial, 0, 1.65, -1.05)
+    const topPad = mergedMesh([
+      boxPart(2.5, 0.09, 0.32, 0, 1.65, -1.05),
+      new THREE.CylinderGeometry(0.045, 0.045, 2.5, 16).rotateZ(Math.PI / 2).translate(0, 1.65, -0.89),
+      ...Array.from({ length: 16 }, (_, i) => boxPart(0.012, 0.018, 0.14, -0.65 + i * 0.026, 1.699, -1.04)),
+    ], lowerMaterial)
     this.group.add(dash, lower, trim, topPad)
 
     const cluster = new THREE.Mesh(
@@ -243,6 +247,10 @@ export class CabInterior {
     column.rotation.x = Math.PI / 2 - 0.54
     column.position.set(0.38, 1.42, -0.74)
     const cabin = mergedMesh([
+      new THREE.CylinderGeometry(0.018, 0.028, 0.63, 12).translate(-0.04, 0.97, -0.34),
+      new THREE.SphereGeometry(0.055, 16, 10).translate(-0.04, 1.3, -0.34),
+      new THREE.CylinderGeometry(0.065, 0.14, 0.23, 12).translate(-0.04, 0.77, -0.34),
+      boxPart(0.11, 0.09, 0.6, 1.14, 1.21, -0.25),
       boxPart(2.65, 0.08, 2.4, 0, 0.62, -0.1),
       boxPart(0.12, 1.05, 2, 1.24, 1.18, -0.15),
       boxPart(0.12, 1.05, 2, -1.24, 1.18, -0.15),

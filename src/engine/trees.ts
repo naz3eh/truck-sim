@@ -18,8 +18,11 @@ function tree(palm: boolean, banyan = false, paint = false) {
     const colors = new Float32Array(pos.count * 3)
     const tint = new THREE.Color(color)
     for (let i = 0; i < pos.count; i++) {
+      if (foliage && !palm) {
+        pos.setY(i, pos.getY(i) + (hash2(i, color) - 0.5) * 0.55)
+      }
       const h = pos.getY(i)
-      const value = foliage ? THREE.MathUtils.clamp(0.65 + (h - 3) * 0.16, 0.65, 1.2) : 1
+      const value = foliage ? THREE.MathUtils.clamp(0.65 + (h - 3) * 0.16, 0.65, 1.2) * (0.61 + 0.43 * hash2(i, 82)) : 1
       tint.clone().multiplyScalar(value).toArray(colors, i * 3)
     }
     part.setAttribute("color", new THREE.BufferAttribute(colors, 3))

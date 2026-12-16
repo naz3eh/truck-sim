@@ -740,7 +740,7 @@ export class TruckEngine {
     this.ambientLife.setSwitches(settings.animals, settings.birds, settings.plane)
     setSwayEnabled(settings.sway)
     setBlobShadowsEnabled(this.playerTruck, settings.shadowMap === 0)
-    for (const object of [...this.trafficRenderer.group.children]) if (object instanceof THREE.Group) setBlobShadowsEnabled(object, settings.shadowMap === 0)
+    for (const object of [...this.trafficRenderer.group.children]) if (object instanceof THREE.Group) setBlobShadowsEnabled(object, true)
     this.bloomPass.enabled = settings.bloom
     this.gtaoPass.enabled = settings.gtao
     this.motionBlurPass.enabled = settings.motionBlur
@@ -913,7 +913,7 @@ export class TruckEngine {
     this.updateIndicators(snapshot)
 
     if (this.engineRunning) {
-      this.audio.update(snapshot.rpm, snapshot.throttle, this.engineRunning && !this.paused)
+      this.audio.update(snapshot.rpm, snapshot.throttle, this.engineRunning && !this.paused, snapshot.speed, Math.abs(snapshot.x) > 5.3, snapshot.bumpVertical)
       if (snapshot.gearLabel !== this.lastGearLabel && snapshot.gearLabel === "N") this.audio.sfx?.shiftThunk()
       this.audio.sfx?.setHorn(this.input.horn)
       if (!this.paused && !this.mutedAll) {

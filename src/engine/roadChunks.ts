@@ -83,7 +83,7 @@ function makePaintTexture(): THREE.CanvasTexture {
       }
       for (let i = 0; i < 9; i++) {
         const x = roadXToU(lane) * canvas.width + sceneryRandom() * 26 - 13
-        const y = i === 0 && lane === -3.5 ? 976 : sceneryRandom() * 990
+        const y = i === 0 && lane === -3.5 ? 458 : sceneryRandom() * 990
         ctx.fillStyle = "rgba(23,20,17,0.42)"
         ctx.fillRect(x - 9, y, 14 + sceneryRandom() * 12, 6 + sceneryRandom() * 14)
         ctx.beginPath()
@@ -102,6 +102,9 @@ function makePaintTexture(): THREE.CanvasTexture {
       ctx.fillStyle = shade
       ctx.fillRect(x - 9, 0, 18, canvas.height)
     }
+    // Transverse repair at metre 64 of each 192 m cycle.
+    ctx.fillStyle = "rgba(15,13,12,0.55)"
+    ctx.fillRect(roadXToU(-5.25) * 1024, 170, 149, 3)
     const paint = (x: number, color: string, width: number, dashed: boolean) => {
       const px = roadXToU(x) * canvas.width
       ctx.fillStyle = color

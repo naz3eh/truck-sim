@@ -289,7 +289,7 @@ export class LightingRig {
     this.sun.visible = this.sun.intensity > 0.01
 
     const daylightDim = 1 - dayBlend * 0.96 - goldenBlend * 0.65
-    const targetIntensity = this.headlightsOn ? (this.highBeam ? 90 : 42) * daylightDim : 0
+    const targetIntensity = this.headlightsOn ? (this.highBeam ? 128 : 65) * daylightDim : 0
     const targetDistance = this.highBeam ? 220 : 140
     const targetAngle = this.highBeam ? 0.3 : 0.42
     for (const light of [this.headlightLeft, this.headlightRight]) {

@@ -39,6 +39,8 @@ export class CameraController {
   private chaseFovValue = 56
   private readonly chasePositionTarget = new THREE.Vector3()
   private readonly chaseLookTarget = new THREE.Vector3()
+  private headLean = 0
+  private headPitch = 0
   private chaseBankValue = 0
 
   constructor(rig: THREE.Group, road: RoadPath, aspect: number) {
@@ -97,8 +99,12 @@ export class CameraController {
     const shakeY = shake * Math.sin(t * 49.7 + 1.3)
 
     if (this.mode === "driver") {
-      this.camera.position.set(0.36 + shakeX, 2.25 + shakeY, 0.26)
-      this.camera.rotation.set(-0.075 + snapshot.pitch + this.lookPitch, this.lookYaw, snapshot.roll)
+      const follow = 1 - Math.exp(-dt * 6)
+      this.headLean += (clamp(snapshot.lateralAcceleration * 0.013, -0.06, 0.06) - this.headLean) * follow
+      this.headPitch += (clamp(snapshot.acceleration * 0.007, -0.05, 0.02) - this.headPitch) * follow
+      const lean = this.reducedMotion ? 0 : this.headLean
+      this.camera.position.set(0.36 + shakeX - lean, 2.25 + shakeY, 0.26)
+      this.camera.rotation.set(-0.105 + snapshot.pitch + this.lookPitch + (this.reducedMotion ? 0 : this.headPitch), this.lookYaw + lean * 0.45, snapshot.roll)
       this.camera.fov = 62 + Math.min(3, snapshot.speedKmh / 100 * 3)
     } else {
       const speedT = clamp(snapshot.speed / 27.8, 0, 1)

@@ -225,6 +225,19 @@ function makeWheelParts(): { tyre: THREE.BufferGeometry; metal: THREE.BufferGeom
 const wheelParts = makeWheelParts()
 
 
+function contactShadow() {
+  const pixels = new Uint8Array(64 * 64 * 4)
+  for (let i = 0; i < 4096; i++) {
+    const x = (i % 64 - 31.5) / 32
+    const z = (Math.floor(i / 64) - 31.5) / 32
+    pixels[4 * i + 1] = 255 * Math.max(0, 1 - x ** 4 - z ** 6)
+  }
+  const map = new THREE.DataTexture(pixels, 64, 64)
+  map.magFilter = THREE.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+
 const shared = {
   tyreMaterial: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.88, metalness: 0.02 }),
   chrome: new THREE.MeshStandardMaterial({ color: 0xb9c0c4, roughness: 0.15, metalness: 1 }),
@@ -232,7 +245,7 @@ const shared = {
   wheelVertexMaterial: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.24 }),
   lowVertexMaterial: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.08 }),
   lowLampVertexMaterial: new THREE.MeshBasicMaterial({ vertexColors: true }),
-  shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false }),
+  shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.59, alphaMap: contactShadow(), depthWrite: false }),
   shadowGeometry: new THREE.PlaneGeometry(3.4, 10.5),
 }
 

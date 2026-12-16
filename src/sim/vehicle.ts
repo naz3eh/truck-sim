@@ -31,6 +31,7 @@ export class Vehicle {
   yawRate = 0
   acceleration = 0
   lateralAcceleration = 0
+  private jointAge = 10
   bumpVertical = 0
   bumpPitch = 0
   pitch = 0
@@ -97,8 +98,11 @@ export class Vehicle {
     const bumpStep = Math.floor(this.s / 2)
     const bump = hash2(bumpStep, 91) * 2 - 1
     const speedFactor = clamp(this.v / 28, 0, 1)
-    this.bumpVertical = bump * 0.02 * speedFactor
-    this.bumpPitch = bump * 0.0035 * speedFactor
+    const phase = (this.s + 128) % 192
+    this.jointAge = phase < this.v * dt ? 0 : this.jointAge + dt
+    const rebound = Math.sin(17 * this.jointAge) * Math.exp(-4 * this.jointAge)
+    this.bumpVertical = (bump * 0.008 + rebound * 0.12 + Math.sin(this.s * 0.31) * 0.009) * speedFactor
+    this.bumpPitch = (bump * 0.0035 + rebound * 0.04) * speedFactor
     const omega = Math.PI * 2 * 1.4
     const damping = 2 * 0.45 * omega
     const stiffness = omega * omega
