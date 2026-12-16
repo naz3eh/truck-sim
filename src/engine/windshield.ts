@@ -67,7 +67,7 @@ export class WindshieldRain {
     if (!ctx) return
     ctx.clearRect(0, 0, 512, 256)
     for (const drop of rain.drops) {
-      if (!drop.active || drop.y > .72) continue
+      if (!drop.active || drop.y > .70 || drop.y < .08 || drop.x > .95) continue
       const x = drop.x * 512
       const y = drop.y * 256
       const radius = Math.max(1.6, drop.radius * 295)

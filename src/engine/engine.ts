@@ -221,9 +221,6 @@ export class TruckEngine {
       for (let i = 0; i < 423; i++) {
         this.world.rain.step(1 / 120, true, 0, this.world.wipers.step(1 / 120, true))
       }
-      this.latestSnapshot = this.world.snapshot(this.input)
-    }
-    if (this.input.rainOn) {
       const traffic = this.world.traffic
       Object.assign(traffic.sameDirection[0], { s: 44, x: 0, lane: 1, targetLane: 1 })
       Object.assign(traffic.sameDirection[2], { s: 17, active: true, kind: "car", x: -3.5, lane: 0, targetLane: 0, length: 4, width: 1.9, speed: 19, baseSpeed: 19 })
@@ -796,12 +793,14 @@ export class TruckEngine {
     this.frameTimes.push(rawDt)
     if (this.frameTimes.length > 1200) this.frameTimes.splice(0, this.frameTimes.length - 1200)
 
+    let stroke = false
     if (!this.paused) {
       this.accumulator += dt
       let iterations = 0
       while (this.accumulator >= FIXED_STEP && iterations < 10) {
         this.previousS = this.world.vehicle.s
         this.latestSnapshot = this.world.step(FIXED_STEP, this.input)
+        stroke ||= this.latestSnapshot.wiperThump
         this.currentS = this.world.vehicle.s
         this.input.shiftUp = false
         this.input.shiftDown = false
@@ -810,6 +809,7 @@ export class TruckEngine {
       }
       if (iterations === 10) this.accumulator = 0
     }
+    this.latestSnapshot.wiperThump = stroke
     const alpha = Math.max(0, Math.min(1, this.accumulator / FIXED_STEP))
     const visualS = this.previousS + (this.currentS - this.previousS) * alpha
     this.renderer.info.reset()
@@ -954,7 +954,7 @@ export class TruckEngine {
           if (double) play(id === "deep" ? 0.8 : duration + 0.22)
         })
       }
-      this.audio.sfx?.updateRain(snapshot.rainIntensity, snapshot.speed)
+      this.audio.sfx?.updateRain(snapshot.rainIntensity, snapshot.speed, snapshot.wipers.phase)
       this.audio.sfx?.updateScrape(snapshot.scraping)
       if (snapshot.wiperThump) this.audio.sfx?.wiperThump(snapshot.rainIntensity > 0.2)
       this.trackBrakeEvents(snapshot)
@@ -986,7 +986,7 @@ export class TruckEngine {
     if (this.quality.settings.particleCap > 0 && snapshot.speed > 0.8) {
       const speed = snapshot.speed
       const shoulder = Math.abs(snapshot.x) > 7.1 || snapshot.scraping
-      if (shoulder) {
+      if (shoulder && this.wetness < .3) {
         this.emitParticles("tyreDustAccumulator", 13 + speed * 1.3, dt, () => {
           const side = sceneryRandom() < 0.5 ? -1 : 1
           this.particles.emit(
@@ -1006,7 +1006,7 @@ export class TruckEngine {
           )
         })
       }
-      if (snapshot.brake > 0.6 && snapshot.speedKmh > 30) {
+      if (this.wetness < .3 && snapshot.brake > 0.6 && snapshot.speedKmh > 30) {
         this.emitParticles("brakeDustAccumulator", shoulder ? 28 : 10, dt, () => {
           const side = sceneryRandom() < 0.5 ? -1 : 1
           this.particles.emit(side * 1.05, 0.2, -4.45 + sceneryRandom() * 0.5, (sceneryRandom() - 0.5) * 0.8, 0.45 + sceneryRandom() * 0.5, speed * 0.82, 0.7, 5 + sceneryRandom() * 5, 14, 0.72, 0.7, 0.66, 0.2)

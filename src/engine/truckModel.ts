@@ -381,6 +381,12 @@ function buildCar(group: THREE.Group, variant: number, wheels: Array<{ pivot: TH
     windows.scale.set(1.14,1.1,1.62)
   }
   if (pickup) windows.position.z = -.57
+  if (suv) {
+    const rear = new THREE.Mesh(new THREE.BoxGeometry(1.48,.49,.04),glass)
+    rear.position.set(0,1.28,1.918)
+    rear.rotation.x = -.18
+    group.add(rear)
+  }
   group.add(windows)
   const mirrorGeometry = new THREE.BoxGeometry(0.08, 0.12, 0.2)
   for (const x of [-0.95, 0.95]) {

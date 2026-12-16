@@ -405,7 +405,7 @@ async function applyProductionPolicy(page: Page) {
   })
 }
 
-for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-closeup"]) {
+for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-closeup", "rain-cab", "rain-chase", "rain-gantry"]) {
   test(`scene budgets and console health for ${scene}`, async ({ page }) => {
     const errors: string[] = []
     await applyProductionPolicy(page)
@@ -420,6 +420,7 @@ for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-clos
       await page.goto(`/?quality=${quality}&scene=${scene}`)
       await page.waitForFunction(() => (window as unknown as { __H90__: SceneControls }).__H90__?.metrics?.calls > 0)
       await page.waitForLoadState("networkidle")
+      if (scene.startsWith("rain-")) expect((await debug(page)).rainDropCount).toBeGreaterThan(20)
       const metrics = await page.evaluate(() => {
         const game = (window as unknown as { __H90__: SceneControls }).__H90__
         game.step(2)

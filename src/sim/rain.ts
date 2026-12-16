@@ -84,14 +84,17 @@ export class RainField {
       for (let j = i + 1; j < this.drops.length; j += 1) {
         const b = this.drops[j]
         if (!b.active) continue
-        const distance = Math.hypot(a.x - b.x, a.y - b.y)
-        if (distance < Math.max(a.radius, b.radius) * 0.72) {
+        const dx = a.x - b.x
+        const dy = a.y - b.y
+        const limit = Math.max(a.radius, b.radius) * .72
+        if (dx * dx + dy * dy < limit * limit) {
           const big = a.radius >= b.radius ? a : b
           const small = big === a ? b : a
           const area = big.radius * big.radius + small.radius * small.radius
           big.radius = Math.min(0.018, Math.sqrt(area))
           big.sliding = big.sliding || small.sliding || big.radius >= SLIDE_RADIUS
           small.active = false
+          if (small === a) break
         }
       }
     }

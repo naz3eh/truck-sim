@@ -12,6 +12,9 @@ export class SfxBank {
   hornChanges = 0
   private readonly turboOsc: OscillatorNode
   private readonly turboGain: GainNode
+  private readonly motor: OscillatorNode
+  private readonly motorLevel: GainNode
+  private readonly tyreHiss: GainNode
   private readonly rainGain: GainNode
   private readonly rainPatter: GainNode
   private readonly scrapeGain: GainNode
@@ -38,7 +41,7 @@ export class SfxBank {
     roof.loop = true
     const roofFilter = context.createBiquadFilter()
     roofFilter.type = "bandpass"
-    roofFilter.frequency.value = 1200
+    roofFilter.frequency.value = 390
     this.rainGain = context.createGain()
     this.rainGain.gain.value = 0
     roof.connect(roofFilter)
@@ -58,6 +61,15 @@ export class SfxBank {
     patterFilter.connect(this.rainPatter)
     this.rainPatter.connect(destination)
     patter.start()
+    this.tyreHiss = context.createGain()
+    this.tyreHiss.gain.value = 0
+    patter.connect(this.tyreHiss).connect(destination)
+    this.motor = context.createOscillator()
+    this.motor.type = "triangle"
+    this.motorLevel = context.createGain()
+    this.motorLevel.gain.value = 0
+    this.motor.connect(this.motorLevel).connect(destination)
+    this.motor.start()
 
     this.scrapeSource = context.createBufferSource()
     this.scrapeSource.buffer = whiteNoise
@@ -243,11 +255,15 @@ export class SfxBank {
     this.turboGain.gain.setTargetAtTime(boost * 0.035, at, 0.18)
   }
 
-  updateRain(intensity: number, speed: number): void {
+  updateRain(intensity: number, speed: number, phase = 0): void {
     const at = this.context.currentTime
-    const duck = speed > 20 ? 0.7 : 1
-    this.rainGain.gain.setTargetAtTime(intensity * 0.045 * duck, at, 0.12)
-    this.rainPatter.gain.setTargetAtTime(intensity * 0.026 * duck, at, 0.12)
+    const motion = Math.abs(Math.sin(phase * Math.PI * 2))
+    this.motor.frequency.setTargetAtTime(72 + 52 * motion, at, .04)
+    this.motorLevel.gain.setTargetAtTime(.009 * motion, at, .035)
+    this.tyreHiss.gain.setTargetAtTime(.019 * intensity * Math.min(1, speed / 26), at, .13)
+    const duck = 1 - Math.min(1, speed / 26) * .3
+    this.rainGain.gain.setTargetAtTime(intensity * 0.125 * duck, at, 0.12)
+    this.rainPatter.gain.setTargetAtTime(intensity * 0.019 * duck, at, 0.12)
   }
 
   updateScrape(active: boolean): void {
