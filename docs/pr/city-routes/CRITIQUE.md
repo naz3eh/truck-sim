@@ -15,3 +15,13 @@ Each pass sampled the three named scenes on high and low at 1280×720 and a shor
 | Mumbai to Pune | [Drive](mumbai-pune.mp4) | [Frames](mumbai-pune-motion.jpg) |
 | Delhi to Jaipur | [Drive](delhi-jaipur.mp4) | [Frames](delhi-jaipur-motion.jpg) |
 | Bengaluru to Mysuru | [Drive](bengaluru-mysuru.mp4) | [Frames](bengaluru-mysuru-motion.jpg) |
+
+## Landscape follow-up
+
+The [first portal](landscape/mumbai-pune-high-3150.jpg) had a rectangular silhouette and the walls changed direction in steps. The two new arched carriageways follow the road and grade. The [warm lining](landscape/mumbai-pune-high-3220.jpg) and [cool lining](landscape/mumbai-pune-high-4050.jpg) use different rises and lamp tones. Light pools are shaded in the asphalt pass. The hillside has exposed strata and darker ledges on the [Jaipur approach](landscape/delhi-jaipur-high-11590.jpg). The comparison images show ea42aab on the left and the revision on the right.
+
+A moving pass exposed a sign in the lining and the possibility of drifting into the central wall. The tunnel now excludes outdoor signs, poles and stops, and the clearance narrows ahead of each entrance. During the [drive through the first tunnel](landscape/drive.mp4), drops cleared under cover and returned after the exit. The clip uses the built-in lane assist. Tests check both bores, including lateral limits at both ends.
+
+Settlement positions now vary independently of the overhead boards. Compare [tile roofs and verandas](landscape/mumbai-pune-high-30.jpg), [parapets and pavilions](landscape/delhi-jaipur-high-30.jpg) and [a mill and grain silos](landscape/bengaluru-mysuru-high-30.jpg). The component shapes are still reused. Site placement, group size, building height, facade treatment, tree spacing and planting gaps vary with deterministic seeds.
+
+The geometry and shading are procedural. Lights use a repeating fixture pattern, the rock faces remain faceted at close range and town layouts are illustrative. The [current PR report](https://github.com/naz3eh/truck-sim/pull/4) contains the live measurements for this revision.
