@@ -6,7 +6,7 @@ The comparison uses the supplied timestamp descriptions. Before images use 1e3f2
 
 For each row, the three links identify the high frames inspected. Intermediate low and dry checks were reviewed as contact sheets. The final comparisons retain all quality variants.
 
-| Round | Driver seat, 26–43 s | Chase, 44–57 s | Gantry approach, 36–47 s |
+| Round | Driver seat, 26 to 43 s | Chase, 44 to 57 s | Gantry approach, 36 to 47 s |
 |---|---|---|---|
 | [Baseline](before-high-rain-cab.jpg) | Blue sky, dry-looking glass and barely visible blades. Change ambient light and wetness first. | [Chase](before-high-rain-chase.jpg) has little separation between wet and dry asphalt. Add stretched reflections. | [Approach](before-high-rain-gantry.jpg) has clear summer air. Add rain fog. |
 | [Weather](storm-high-rain-cab.jpg) | The grey sky reads well but no convincing drops. Bind the live drop texture and align blade travel. | [Chase](storm-high-rain-chase.jpg) has strong repeating bright bands. Reduce track contrast and puddle brightness. | [Approach](storm-high-rain-gantry.jpg) lacks overhead structure and readable median paint. Reserve geometry for both. |

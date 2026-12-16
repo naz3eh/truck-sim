@@ -19,7 +19,7 @@ Golden dhaba was the heaviest settled scene sampled, at 305 high calls and 363,0
 
 ## Audio
 
-Chromium OfflineAudioContext at 48 kHz, two seconds per voice. Engine inputs approximate idle, fourth gear at 40 km/h and sixth at 80 km/h. The spectral peak uses a 1 Hz sweep over 15–499 Hz in the second second. These are isolated engine renders with fixed inputs.
+Chromium OfflineAudioContext at 48 kHz, two seconds per voice. Engine inputs approximate idle, fourth gear at 40 km/h and sixth at 80 km/h. The spectral peak uses a 1 Hz sweep over 15 to 499 Hz in the second second. These are isolated engine renders with fixed inputs.
 
 | Speed | RPM | Load | RMS | Peak frequency |
 |---|---:|---:|---:|---:|

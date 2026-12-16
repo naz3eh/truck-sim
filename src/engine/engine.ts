@@ -848,14 +848,14 @@ export class TruckEngine {
     this.monsoon?.(snapshot, this.wetness, this.dayBlend + .56 * this.goldenBlend, this.cameraController.mode === "chase", this.quality.settings.trafficCount)
     const wetTarget = this.input.rainOn ? 1 : 0
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 1.25)
-    fog.density = ((0.00265 * this.dayBlend + 0.0031 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 1.6)
+    fog.density = ((0.001 * this.dayBlend + 0.0014 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 1.6)
     this.scene.environmentIntensity = (1.0 * this.dayBlend + 0.45 * this.goldenBlend + 0.08 * this.nightBlend) / fogTotal
     const underFlyover = this.environmentFeatures.flyoverAmount(visualS, snapshot.x)
     const wasDim = this.flyoverDim
     this.flyoverDim += ((underFlyover > 0.05 ? 1 : 0) - this.flyoverDim) * Math.min(1, dt / (underFlyover > 0.05 ? 0.18 : 1.2))
     if (wasDim > 0.55 && underFlyover <= 0.05 && this.quality.settings.bloom) this.bloomPulse = 0.12
     this.bloomPulse = Math.max(0, this.bloomPulse - (dt / 1.2) * 0.12)
-    const exposureTarget = ((0.94 * this.dayBlend + 0.88 * this.goldenBlend + 0.82 * this.nightBlend) / fogTotal) * (1 - 0.12 * this.flyoverDim)
+    const exposureTarget = ((1.12 * this.dayBlend + 1.25 * this.goldenBlend + 1.55 * this.nightBlend) / fogTotal) * (1 - 0.12 * this.flyoverDim)
     this.renderer.toneMappingExposure += (exposureTarget - this.renderer.toneMappingExposure) * Math.min(1, dt * 1.5)
     this.roadChunks.setWetness(this.wetness)
     this.roadChunks.update(this.world.vehicle.s)
@@ -961,7 +961,7 @@ export class TruckEngine {
       this.lastGearLabel = snapshot.gearLabel
     }
 
-    this.bloomPass.strength = 0.045 * this.dayBlend + (0.08 + this.nightBlend * 0.03) * (this.goldenBlend + this.nightBlend) + this.bloomPulse
+    this.bloomPass.strength = 0.045 * this.dayBlend + (0.14 + this.nightBlend * 0.19) * (this.goldenBlend + this.nightBlend) + this.bloomPulse
     this.bloomPass.threshold = 1.65 - this.nightBlend * 0.45
     const speedT = Math.max(0, Math.min(1, snapshot.speed / 27.8))
     this.motionBlurPass.uniforms.strength.value = snapshot.speedKmh < 70 ? 0 : Math.min(0.012, ((snapshot.speedKmh - 70) / 40) * 0.012)
