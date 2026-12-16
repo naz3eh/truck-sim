@@ -214,7 +214,19 @@ export class TruckEngine {
       Object.assign(this.world.traffic.sameDirection[0], { kind: "slowTruck", active: true, x: -3.5, lane: 0, targetLane: 0, s: 18, length: 10 })
       this.latestSnapshot = this.world.snapshot(this.input)
     }
-    const captureStart = preset === "golden-dhaba" ? 473 + hash2(0, 77) * 520 : captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
+    if (preset?.startsWith("rain-")) {
+      this.input.rainOn = this.input.wipersOn = true
+      this.wetness = 1
+      for (let i = 0; i < 423; i++) {
+        this.world.rain.step(1 / 120, true, 0, this.world.wipers.step(1 / 120, true))
+      }
+      const traffic = this.world.traffic
+      Object.assign(traffic.sameDirection[0], { s: 44, x: 0, lane: 1, targetLane: 1 })
+      Object.assign(traffic.sameDirection[2], { s: 17, active: true, kind: "car", x: -3.5, lane: 0, targetLane: 0, length: 4, speed: 19, baseSpeed: 19 })
+      Object.assign(traffic.oncoming[1], { s: 30, active: true, kind: "car" })
+      this.latestSnapshot = this.world.snapshot(this.input)
+    }
+    const captureStart = preset === "rain-gantry" ? 31 : preset === "golden-dhaba" ? 473 + hash2(0, 77) * 520 : captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
     const captureSpeed = captureMode ? Number(captureParams.get("captureSpeed") ?? "0") : 0
     const requestedTime = preset === "golden-dhaba" ? "golden" : preset === "night-traffic" ? "night" : captureParams.get("time")
     if (requestedTime === "day" || requestedTime === "golden" || requestedTime === "night") {
@@ -358,6 +370,7 @@ export class TruckEngine {
 
     this.applyQuality()
     this.resize()
+    if (preset === "rain-chase") this.toggleCamera()
     this.attachListeners()
     this.installDebugObject()
     this.scheduleGltfLoading()
