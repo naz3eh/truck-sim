@@ -1,6 +1,7 @@
 import { ExternalStore } from "@/engine/store"
 import { currentTrackIndex, currentVideoId, initialRadioState, reduceRadio, shuffledOrder, type RadioEffect, type RadioState } from "@/radio/radioMachine"
-import { TRACKS } from "@/radio/tracks"
+import { route } from "@/engine/routes"
+import { tracksForRoute } from "./playlists"
 
 export interface RadioPlayerAdapter {
   loadVideoById(videoId: string): void
@@ -62,7 +63,8 @@ function nowSeconds(): number {
 }
 
 export class RadioController {
-  readonly store = new ExternalStore<RadioState>(initialRadioState(shuffledOrder(TRACKS.length, cryptoRandom)))
+  readonly tracks = tracksForRoute(route.id)
+  readonly store = new ExternalStore<RadioState>(initialRadioState(shuffledOrder(this.tracks.length, cryptoRandom), undefined, this.tracks))
   player: RadioPlayerAdapter | null = null
   private mountElement: HTMLElement | null = null
   private startRequested = false
@@ -110,7 +112,7 @@ export class RadioController {
   }
 
   currentTrack() {
-    return TRACKS[currentTrackIndex(this.store.getSnapshot())]
+    return this.tracks[currentTrackIndex(this.store.getSnapshot())]
   }
 
   currentVideoId(): string {

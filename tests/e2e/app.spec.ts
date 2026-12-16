@@ -1,3 +1,5 @@
+import { KANNADA_TRACKS, MARATHI_TRACKS } from "../../src/radio/playlists.ts"
+import { TRACKS } from "../../src/radio/tracks.ts"
 import { readFileSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
 
@@ -44,6 +46,8 @@ const youtubeStub = `
 class FakePlayer {
   constructor(element, options) {
     this.options = options
+    window.failUpload = () => options.events.onError({data: 101})
+    window.uploads = []
     this.videoId = ""
     const iframe = document.createElement("iframe")
     iframe.width = String(options.width)
@@ -53,7 +57,7 @@ class FakePlayer {
     setTimeout(() => options.events.onReady(), 20)
   }
   emit(data, delay) { setTimeout(() => this.options.events.onStateChange({ data }), delay) }
-  loadVideoById(videoId) { this.videoId = videoId; this.emit(5, 10); this.emit(3, 30); this.emit(1, 60) }
+  loadVideoById(videoId) { window.uploads.push(videoId); this.videoId = videoId; this.emit(5, 10); this.emit(3, 30); this.emit(1, 60) }
   playVideo() { this.emit(1, 10) }
   pauseVideo() { this.emit(2, 10) }
   mute() {}
@@ -506,4 +510,73 @@ test("an offline clipboard leaves the share line selected and the picker resets 
   await page.getByText("Pick another route").click()
   await expect(page.getByTestId("start-panel")).toBeVisible()
   expect((await debug(page)).routeProgress).toBe(0)
+})
+
+interface RadioProbe {
+  uploads: string[]
+  failUpload(): void
+  deck: string[]
+}
+
+for (const [id, tracks, picks] of [
+  ["", MARATHI_TRACKS, []],
+  ["delhi-jaipur", TRACKS, []],
+  ["mumbai-pune", MARATHI_TRACKS, []],
+  ["bengaluru-mysuru", KANNADA_TRACKS, []],
+  ["bengaluru-mysuru", KANNADA_TRACKS, ["Bengaluru"]],
+  ["mumbai-pune", MARATHI_TRACKS, ["Bengaluru", "Mumbai"]],
+  ["delhi-jaipur", TRACKS, ["Bengaluru", "Mumbai", "Delhi"]],
+] as const) {
+  test(`route radio ${id || "bare"} via ${picks.join("/") || "URL"}`, async ({ page }) => {
+    await stubYouTube(page)
+    await page.addInitScript(() => {
+      const probe = window as unknown as RadioProbe
+      probe.deck = []
+      const draw = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (...args) {
+        const [text, x, y] = args
+        if (this.canvas.width === 256 && x !== 218 && (y === 24 || y === 43)) {
+          probe.deck[y === 24 ? 0 : 1] = text
+        }
+        draw.apply(this, args)
+      }
+    })
+    await page.goto(id && !picks.length ? "/?route=" + id : "/")
+    for (const city of picks) await page.getByRole("button", { name: new RegExp(city) }).click()
+    await page.getByRole("button", { name: /start game/i }).click()
+    await expect(page.locator(".mix-link")).toHaveAttribute("href",
+      "https://www.youtube.com/watch_videos?video_ids=" + tracks.map(t => t.primaryId).join(","))
+    const seen: string[] = []
+    for (let step = 0; step < 6; step++) {
+      if (step === 1 || step === 2) await page.evaluate(() => (window as unknown as RadioProbe).failUpload())
+      if (step > 2) await page.getByRole("button", { name: "Next song" }).click()
+      await expect.poll(async () => (await debug(page)).radioState.status).toBe("playing")
+      const video = (await debug(page)).radioVideoId
+      const track = tracks.find(t => (step === 1 ? t.alternateId : t.primaryId) === video)!
+      expect(track).toBeDefined()
+      if (step === 1) expect(track.primaryId).toBe(seen[0])
+      expect(seen).not.toContain(video)
+      seen.push(video)
+      const subtitle = track.artists + ", " + track.film
+      await expect(page.locator(".music-track-title")).toHaveText(track.title)
+      await expect(page.locator(".music-track-artist")).toHaveText(subtitle)
+      await expect(page.locator(".music-open-link")).toHaveAttribute("href", "https://www.youtube.com/watch?v=" + video)
+      await expect.poll(() => page.evaluate(() => (window as unknown as RadioProbe).deck)).toEqual([track.title, subtitle.slice(0, 34)])
+    }
+    expect(await page.evaluate(() => (window as unknown as RadioProbe).uploads)).toEqual(seen)
+    console.log(id || "bare", seen.join(", "))
+  })
+}
+
+test("silent start keeps YouTube unloaded", async ({ page }) => {
+  const requests: string[] = []
+  page.on("request", request => {
+    if (request.url().includes("youtube")) requests.push(request.url())
+  })
+  await page.goto("/")
+  await expect(page.getByText("Music streams through YouTube after the game starts. YouTube may set its own cookies once it plays.")).toBeVisible()
+  await page.getByText("Start without music").click()
+  await expect(page.locator(".trip-counter")).toBeVisible()
+  expect((await debug(page)).radioState.status).toBe("idle")
+  expect(requests).toEqual([])
 })

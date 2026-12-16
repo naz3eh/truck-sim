@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 
-const source = readFileSync(new URL('../src/radio/tracks.ts', import.meta.url), 'utf8')
-const entryPattern = /\{\s*title:\s*"([^"]+)",\s*artists:\s*"([^"]+)",\s*film:\s*"([^"]+)",\s*primaryId:\s*"([^"]+)",\s*alternateId:\s*"([^"]+)",\s*\}/g
+const source = readFileSync(new URL('../src/radio/playlists.ts', import.meta.url), 'utf8') +
+  readFileSync(new URL('../src/radio/tracks.ts', import.meta.url), 'utf8')
+const entryPattern = /\{\s*title:\s*"([^"]+)",\s*artists:\s*"([^"]+)",\s*film:\s*"([^"]+)",\s*primaryId:\s*"([^"]+)",\s*alternateId:\s*"([^"]+)",?\s*\}/g
 const tracks = [...source.matchAll(entryPattern)].map((match) => ({
   title: match[1],
   artists: match[2],
@@ -11,7 +12,7 @@ const tracks = [...source.matchAll(entryPattern)].map((match) => ({
 }))
 
 const errors = []
-if (tracks.length !== 10) errors.push(`expected 10 tracks, found ${tracks.length}`)
+if (tracks.length !== 30) errors.push(`expected 30 tracks, found ${tracks.length}`)
 const idShape = /^[A-Za-z0-9_-]{11}$/
 const ids = new Set()
 for (const track of tracks) {

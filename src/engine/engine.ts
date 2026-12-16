@@ -14,9 +14,8 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js"
 import { AudioEngine } from "@/audio/audioEngine"
 import { digitHorn, DIRECT_HORNS, type HornId } from "@/audio/horns"
 import type { QualityTier } from "@/config"
-import { currentTrackIndex, type RadioState } from "@/radio/radioMachine"
+import { type RadioState } from "@/radio/radioMachine"
 import type { RadioController } from "@/radio/radio"
-import { TRACKS } from "@/radio/tracks"
 import { neutralInput, KEY_MAP, type InputState } from "@/sim/input"
 import { indicatorAfterPress, indicatorBlinkOn, indicatorSelfCancel } from "@/sim/indicators"
 import { AdaptivePixelRatio } from "./adaptivePixelRatio"
@@ -924,7 +923,7 @@ export class TruckEngine {
     this.updateParticles(dt, snapshot)
 
     const radioState = this.radio.store.getSnapshot()
-    const track = TRACKS[currentTrackIndex(radioState)]
+    const track = this.radio.currentTrack()
     this.cab.setSunGlare(this.dayBlend)
     this.cab.setDashGlow(this.nightBlend, this.goldenBlend, this.engineRunning)
     this.cab.update(
