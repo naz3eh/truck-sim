@@ -265,7 +265,7 @@ export class LightingRig {
   update(dt: number, dayBlend: number, goldenBlend: number, nightBlend: number, rainWet: number, acceleration: number, time = 0, speed = 0): void {
     this.nightBlend = nightBlend
     const darkBlend = Math.min(1, nightBlend + goldenBlend * 0.55)
-    this.hemisphere.intensity = dayBlend * 1.05 + goldenBlend * 0.42 + nightBlend * 0.08
+    this.hemisphere.intensity = dayBlend * 0.73 + goldenBlend * 0.42 + nightBlend * 0.08
     this.hemisphere.color.setRGB(
       dayBlend * 0.54 + goldenBlend * 0.32 + nightBlend * 0.08,
       dayBlend * 0.74 + goldenBlend * 0.38 + nightBlend * 0.12,
@@ -288,8 +288,8 @@ export class LightingRig {
     )
     this.sun.visible = this.sun.intensity > 0.01
 
-    const daylightDim = 1 - dayBlend * 0.66
-    const targetIntensity = this.headlightsOn ? (this.highBeam ? 880 : 560) * daylightDim : 0
+    const daylightDim = 1 - dayBlend * 0.96 - goldenBlend * 0.65
+    const targetIntensity = this.headlightsOn ? (this.highBeam ? 90 : 42) * daylightDim : 0
     const targetDistance = this.highBeam ? 220 : 140
     const targetAngle = this.highBeam ? 0.3 : 0.42
     for (const light of [this.headlightLeft, this.headlightRight]) {

@@ -822,7 +822,7 @@ export class TruckEngine {
     this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color)
     const wetTarget = this.input.rainOn ? 1 : 0
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 3)
-    fog.density = ((0.001 * this.dayBlend + 0.0014 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 0.2)
+    fog.density = ((0.00265 * this.dayBlend + 0.0031 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 0.2)
     this.scene.environmentIntensity = (1.0 * this.dayBlend + 0.45 * this.goldenBlend + 0.08 * this.nightBlend) / fogTotal
     const underFlyover = this.environmentFeatures.flyoverAmount(visualS, snapshot.x)
     const wasDim = this.flyoverDim
@@ -934,8 +934,8 @@ export class TruckEngine {
       this.lastGearLabel = snapshot.gearLabel
     }
 
-    this.bloomPass.strength = 0.2 * this.dayBlend + (0.5 + this.nightBlend * 0.22) * (this.goldenBlend + this.nightBlend) + this.bloomPulse
-    this.bloomPass.threshold = 1.0 - this.nightBlend * 0.15
+    this.bloomPass.strength = 0.045 * this.dayBlend + (0.08 + this.nightBlend * 0.03) * (this.goldenBlend + this.nightBlend) + this.bloomPulse
+    this.bloomPass.threshold = 1.65 - this.nightBlend * 0.45
     const speedT = Math.max(0, Math.min(1, snapshot.speed / 27.8))
     this.motionBlurPass.uniforms.strength.value = snapshot.speedKmh < 70 ? 0 : Math.min(0.012, ((snapshot.speedKmh - 70) / 40) * 0.012)
     this.motionBlurPass.uniforms.cabMask.value = this.cameraController.mode === "driver" ? 1 : 0
