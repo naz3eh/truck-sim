@@ -1,3 +1,4 @@
+import { route, tunnels } from "./routes"
 import { expressway } from "./expressway"
 import type { RoadPath } from "@/sim/road"
 export { decorateCab } from "./cabTrim"
@@ -60,6 +61,17 @@ const film = `
     reflected += .15*water*(1.-smoothstep(.0,.035,ring))*(1.-smoothstep(6.,18.,distanceXZ));
     outgoingLight = mix(outgoingLight,outgoingLight*.55 + reflected*gloss*(.85+ripple),weather.x);
   }
+  float station = originZ - pavement.z;
+  if (station > bore.x && station < bore.y) {
+    float at = station - bore.x;
+    float phase = abs(mod(at,10.)-5.);
+    float offset = abs(mod(lane.x+8.9,14.4)-7.2);
+    float pool = exp(-phase*phase*.095);
+    float fade = smoothstep(0.,9.,min(at,bore.y-station));
+    vec3 tint = mix(vec3(.77,.9,1.),vec3(1.,.68,.32),bore.z);
+    float streak = exp(-pow(abs(offset-4.1),2.)*3.)*weather.x;
+    outgoingLight = mix(outgoingLight,outgoingLight*.38 + tint*pool*(.027+.12*streak),fade);
+  }
   #include <opaque_fragment>`
 
 export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadPath) {
@@ -68,9 +80,13 @@ export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadP
   const weather = new THREE.Vector4()
   const gatePlane = new THREE.Vector4()
   const traffic = Array.from({length: 4}, () => new THREE.Vector4())
+  const bore = new THREE.Vector3()
+  const originZ = {value:0}
   const material = road.asphaltMaterial
   material.onBeforeCompile = shader => {
     shader.uniforms.weather = { value: weather }
+    shader.uniforms.originZ = originZ
+    shader.uniforms.bore = {value:bore}
     shader.uniforms.boardMap = { value: roadside.map }
     shader.uniforms.gate = { value: gatePlane }
     shader.uniforms.vehicles = { value: traffic }
@@ -83,6 +99,8 @@ export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadP
       uniform vec4 weather;
       varying vec3 pavement;
       uniform sampler2D boardMap;
+      uniform float originZ;
+      uniform vec3 bore;
       uniform vec4 gate;
       uniform vec4 vehicles[4];
     ` + shader.fragmentShader.replace("#include <opaque_fragment>", film)
@@ -96,12 +114,18 @@ export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadP
     shader.fragmentShader = "uniform vec4 weather;\n"+shader.fragmentShader.replace("#include <opaque_fragment>",`
       vec2 p = vTerrainWorld.xz;
       float basin = sin(p.x*.23+sin(p.y*.19)) + cos(p.y*.4+sin(p.x*.12)) + .06*sin(p.y*10.);
-      float pool = smoothstep(.83,1.,basin)*weather.x;
+      float pool = smoothstep(.83,1.,basin)*weather.x*smoothstep(.94,.995,vTerrainNormal.y);
       outgoingLight = mix(outgoingLight*(1.-weather.x*.32),vec3(.33,.39,.44)*weather.y,pool*.8);
       #include <opaque_fragment>`)
   }
   soil.needsUpdate = true
   return (snapshot: WorldSnapshot, wet: number, light: number, chase: boolean, count: number) => {
+    originZ.value = world.position.z
+    if (route.terrain==="ghats") {
+      const first = snapshot.distance < tunnels[0][1]+80
+      const [a,b] = tunnels[first ? 0 : 1]
+      bore.set(a,b,first ? 1 : 0)
+    }
     spray(snapshot,wet,light,count)
     const gate = roadside.update(snapshot.distance)
     const base = path.sample(gate)

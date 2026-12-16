@@ -1,3 +1,4 @@
+import { insideTunnel } from "../engine/routes"
 import { Drivetrain } from "./drivetrain"
 import { createCruiseState, resetCruiseState, stepCruise } from "./cruise"
 import type { InputState } from "./input"
@@ -104,7 +105,7 @@ export class World {
       this.contactPulse = false
     }
     const wiperSnapshot = this.wipers.step(dt, input.wipersOn)
-    this.rain.step(dt, input.rainOn, this.vehicle.v, wiperSnapshot)
+    this.rain.step(dt, input.rainOn && !insideTunnel(this.vehicle.s), this.vehicle.v, wiperSnapshot)
     const idleShake = this.idleShake
     this.garland.step(dt, vehicleStep.acceleration, -vehicleStep.lateralAcceleration, this.vehicle.bumpVertical * 30, idleShake, this.time)
     this.nimbu.step(dt, vehicleStep.acceleration, -vehicleStep.lateralAcceleration)

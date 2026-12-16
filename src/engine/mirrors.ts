@@ -130,7 +130,20 @@ export class MirrorSystem {
     this.rightQuad.visible = false
     if (cabGroup) cabGroup.visible = false
     for (const object of this.excludedObjects) hide(object)
-    for (const object of this.dynamicExclusions) if (object.userData.mirrorHidden) hide(object)
+    // Low-resolution mirrors cannot resolve wheel and cab details. Draw
+    // the existing two-mesh traffic proxy only for this reflection.
+    const proxies: THREE.Object3D[] = []
+    for (const object of this.dynamicExclusions) {
+      if (object.userData.mirrorHidden) hide(object)
+      else if (this.mode === "low" && object.visible && object.userData.trafficPair) {
+        const [detailed, proxy] = object.children
+        if (detailed.visible && !proxy.visible) {
+          hide(detailed)
+          proxy.visible = true
+          proxies.push(proxy)
+        }
+      }
+    }
     const shadowAutoUpdate = this.renderer.shadowMap.autoUpdate
     this.renderer.shadowMap.autoUpdate = false
     try {
@@ -139,6 +152,7 @@ export class MirrorSystem {
       this.renderer.setRenderTarget(previousTarget)
     } finally {
       this.renderer.shadowMap.autoUpdate = shadowAutoUpdate
+      for (const proxy of proxies) proxy.visible = false
       for (const entry of hidden.reverse()) entry.object.visible = entry.visible
       if (cabGroup) cabGroup.visible = cabVisible
       this.leftQuad.visible = leftVisible

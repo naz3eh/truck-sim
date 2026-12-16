@@ -1,7 +1,15 @@
+import { KANNADA_TRACKS, MARATHI_TRACKS } from "../../src/radio/playlists.ts"
+import { TRACKS } from "../../src/radio/tracks.ts"
 import { readFileSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
 
 interface DebugSnapshot {
+  routeId: string
+  remainingKm: number
+  routeProgress: number
+  arrived: boolean
+  elapsedTripSeconds: number
+  teleportToKm(km:number): void
   speedKmh: number
   distance: number
   lateralOffset: number
@@ -38,6 +46,8 @@ const youtubeStub = `
 class FakePlayer {
   constructor(element, options) {
     this.options = options
+    window.failUpload = () => options.events.onError({data: 101})
+    window.uploads = []
     this.videoId = ""
     const iframe = document.createElement("iframe")
     iframe.width = String(options.width)
@@ -47,7 +57,7 @@ class FakePlayer {
     setTimeout(() => options.events.onReady(), 20)
   }
   emit(data, delay) { setTimeout(() => this.options.events.onStateChange({ data }), delay) }
-  loadVideoById(videoId) { this.videoId = videoId; this.emit(5, 10); this.emit(3, 30); this.emit(1, 60) }
+  loadVideoById(videoId) { window.uploads.push(videoId); this.videoId = videoId; this.emit(5, 10); this.emit(3, 30); this.emit(1, 60) }
   playVideo() { this.emit(1, 10) }
   pauseVideo() { this.emit(2, 10) }
   mute() {}
@@ -405,7 +415,13 @@ async function applyProductionPolicy(page: Page) {
   })
 }
 
-for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-closeup", "rain-cab", "rain-chase", "rain-gantry"]) {
+const cities = [
+  ["mumbai-pune","Mumbai to Pune","Pune"],
+  ["delhi-jaipur","Delhi to Jaipur","Jaipur"],
+  ["bengaluru-mysuru","Bengaluru to Mysuru","Mysuru"],
+]
+for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-closeup", "rain-cab", "rain-chase", "rain-gantry",
+  ...cities.flatMap(([id])=>["start","mid","arrive"].map(part=>`route-${part}&route=${id}`))]) {
   test(`scene budgets and console health for ${scene}`, async ({ page }) => {
     const errors: string[] = []
     await applyProductionPolicy(page)
@@ -420,6 +436,14 @@ for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-clos
       await page.goto(`/?quality=${quality}&scene=${scene}`)
       await page.waitForFunction(() => (window as unknown as { __H90__: SceneControls }).__H90__?.metrics?.calls > 0)
       await page.waitForLoadState("networkidle")
+      if (scene.startsWith("route-")) {
+        const state = await debug(page)
+        const id = scene.split("=")[1]
+        expect(state.routeId).toBe(id)
+        expect(state.routeProgress).toBeCloseTo(scene.startsWith("route-mid") ? .5 : scene.startsWith("route-start") ? 0 : 1,2)
+        expect(state.rainDropCount > 0).toBe(id==="mumbai-pune")
+        await expect(page.locator(".routes [aria-pressed=true]")).toContainText(cities.find(row=>row[0]===id)![1])
+      }
       if (scene.startsWith("rain-")) expect((await debug(page)).rainDropCount).toBeGreaterThan(20)
       const metrics = await page.evaluate(() => {
         const game = (window as unknown as { __H90__: SceneControls }).__H90__
@@ -433,3 +457,126 @@ for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-clos
     }
   })
 }
+
+for (const [id,name,city] of cities) {
+  test(`pick ${name} and drive`, async ({page})=>{
+    await page.goto("/?quality=low")
+    await page.getByRole("button",{name:new RegExp(name)}).click()
+    await expect(page.getByRole("button",{name:new RegExp(name)})).toHaveAttribute("aria-pressed","true")
+    await page.getByText("Start without music").click()
+    await expect(page.locator(".trip-counter")).toContainText(city)
+    await expect(page.locator(".trip-counter")).toContainText("scaled 1:12")
+    expect((await debug(page)).routeId).toBe(id)
+  })
+}
+test("unknown route falls back and arrow keys switch the preselection",async ({page})=>{
+  await page.goto("/?route=unknown&quality=low")
+  await expect(page.locator(".routes [aria-pressed=true]")).toContainText("Mumbai")
+  await page.keyboard.press("ArrowRight")
+  await expect(page.locator(".routes [aria-pressed=true]")).toContainText("Delhi")
+  await page.keyboard.press("Space")
+  await expect(page.locator(".trip-counter")).toContainText("Jaipur")
+})
+test("arrival freezes time, copies the route and allows a new drive",async ({page,context})=>{
+  await context.grantPermissions(["clipboard-read","clipboard-write"])
+  await page.goto("/?scene=route-arrive&quality=low&route=mumbai-pune")
+  await page.getByText("Start without music").click()
+  await page.evaluate(()=> (window as unknown as {__H90__:DebugSnapshot}).__H90__.teleportToKm(7.876))
+  await expect(page.getByTestId("arrival")).toBeVisible()
+  const state=await debug(page)
+  expect(state.arrived).toBe(true)
+  expect(state.remainingKm).toBe(0)
+  await page.keyboard.press("p")
+  await page.getByRole("button",{name:"Copy"}).click()
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe("I drove Mumbai to Pune (94.5 km) in Highway 90s: https://highway90s.naz3eh.com/?route=mumbai-pune")
+  expect((await debug(page)).elapsedTripSeconds).toBe(state.elapsedTripSeconds)
+  await page.getByText("Drive again").click()
+  await expect(page.locator(".trip-counter")).toContainText("Pune")
+  expect((await debug(page)).distance).toBeLessThan(10)
+})
+
+test("an offline clipboard leaves the share line selected and the picker resets the drive", async ({page}) => {
+  await page.addInitScript(()=>Object.defineProperty(navigator,"clipboard",{value:undefined}))
+  await page.goto("/?scene=route-arrive&route=bengaluru-mysuru&quality=low")
+  await page.getByText("Start without music").click()
+  await page.evaluate(()=> (window as unknown as {__H90__:DebugSnapshot}).__H90__.advance(32))
+  await page.getByRole("button",{name:"Copy"}).click()
+  const field=page.getByLabel("Share your drive")
+  await expect(field).toBeFocused()
+  expect(await field.evaluate(el=>{
+    const text=el as HTMLTextAreaElement
+    return text.selectionStart===0 && text.selectionEnd===text.value.length
+  })).toBe(true)
+  await page.getByText("Pick another route").click()
+  await expect(page.getByTestId("start-panel")).toBeVisible()
+  expect((await debug(page)).routeProgress).toBe(0)
+})
+
+interface RadioProbe {
+  uploads: string[]
+  failUpload(): void
+  deck: string[]
+}
+
+for (const [id, tracks, picks] of [
+  ["", MARATHI_TRACKS, []],
+  ["delhi-jaipur", TRACKS, []],
+  ["mumbai-pune", MARATHI_TRACKS, []],
+  ["bengaluru-mysuru", KANNADA_TRACKS, []],
+  ["bengaluru-mysuru", KANNADA_TRACKS, ["Bengaluru"]],
+  ["mumbai-pune", MARATHI_TRACKS, ["Bengaluru", "Mumbai"]],
+  ["delhi-jaipur", TRACKS, ["Bengaluru", "Mumbai", "Delhi"]],
+] as const) {
+  test(`route radio ${id || "bare"} via ${picks.join("/") || "URL"}`, async ({ page }) => {
+    await stubYouTube(page)
+    await page.addInitScript(() => {
+      const probe = window as unknown as RadioProbe
+      probe.deck = []
+      const draw = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (...args) {
+        const [text, x, y] = args
+        if (this.canvas.width === 256 && x !== 218 && (y === 24 || y === 43)) {
+          probe.deck[y === 24 ? 0 : 1] = text
+        }
+        draw.apply(this, args)
+      }
+    })
+    await page.goto(id && !picks.length ? "/?route=" + id : "/")
+    for (const city of picks) await page.getByRole("button", { name: new RegExp(city) }).click()
+    await page.getByRole("button", { name: /start game/i }).click()
+    await expect(page.locator(".mix-link")).toHaveAttribute("href",
+      "https://www.youtube.com/watch_videos?video_ids=" + tracks.map(t => t.primaryId).join(","))
+    const seen: string[] = []
+    for (let step = 0; step < 6; step++) {
+      if (step === 1 || step === 2) await page.evaluate(() => (window as unknown as RadioProbe).failUpload())
+      if (step > 2) await page.getByRole("button", { name: "Next song" }).click()
+      await expect.poll(async () => (await debug(page)).radioState.status).toBe("playing")
+      const video = (await debug(page)).radioVideoId
+      const track = tracks.find(t => (step === 1 ? t.alternateId : t.primaryId) === video)!
+      expect(track).toBeDefined()
+      if (step === 1) expect(track.primaryId).toBe(seen[0])
+      expect(seen).not.toContain(video)
+      seen.push(video)
+      const subtitle = track.artists + ", " + track.film
+      await expect(page.locator(".music-track-title")).toHaveText(track.title)
+      await expect(page.locator(".music-track-artist")).toHaveText(subtitle)
+      await expect(page.locator(".music-open-link")).toHaveAttribute("href", "https://www.youtube.com/watch?v=" + video)
+      await expect.poll(() => page.evaluate(() => (window as unknown as RadioProbe).deck)).toEqual([track.title, subtitle.slice(0, 34)])
+    }
+    expect(await page.evaluate(() => (window as unknown as RadioProbe).uploads)).toEqual(seen)
+    console.log(id || "bare", seen.join(", "))
+  })
+}
+
+test("silent start keeps YouTube unloaded", async ({ page }) => {
+  const requests: string[] = []
+  page.on("request", request => {
+    if (request.url().includes("youtube")) requests.push(request.url())
+  })
+  await page.goto("/")
+  await expect(page.getByText("Music streams through YouTube after the game starts. YouTube may set its own cookies once it plays.")).toBeVisible()
+  await page.getByText("Start without music").click()
+  await expect(page.locator(".trip-counter")).toBeVisible()
+  expect((await debug(page)).radioState.status).toBe("idle")
+  expect(requests).toEqual([])
+})

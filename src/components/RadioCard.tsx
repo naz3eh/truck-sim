@@ -3,7 +3,6 @@ import { Music2, X } from "lucide-react"
 import { RADIO_PLAYER_HIDDEN } from "@/config"
 import type { RadioController } from "@/radio/radio"
 import { currentTrackIndex, currentVideoId, type RadioState } from "@/radio/radioMachine"
-import { TRACKS } from "@/radio/tracks"
 import { RadioBar } from "./RadioBar"
 
 interface RadioCardProps {
@@ -20,7 +19,7 @@ export function RadioCard({ radio, state }: RadioCardProps) {
   }, [radio])
 
   const trackIndex = currentTrackIndex(state)
-  const track = TRACKS[trackIndex]
+  const track = state.tracks[trackIndex]
   const active = state.status !== "idle"
   const expanded = manualExpanded || state.status === "blocked" || state.status === "failed"
   const failedHref = state.failedVideoId ? `https://www.youtube.com/watch?v=${state.failedVideoId}` : `https://www.youtube.com/watch?v=${currentVideoId(state)}`

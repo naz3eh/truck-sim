@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 import { ChevronDown, ChevronUp, Play } from "lucide-react"
+import { distanceLabel, route, routes, type Route } from "@/engine/routes"
 import { APP_NAME } from "@/config"
 
 interface StartPanelProps {
+  onPick: (r: Route) => void
   onStart: () => void
   onStartWithoutRadio: () => void
 }
@@ -22,13 +24,20 @@ const controlRows: Array<[string, string]> = [
   ["?", "all keys"],
 ]
 
-export function StartPanel({ onStart, onStartWithoutRadio }: StartPanelProps) {
+export function StartPanel({ onPick, onStart, onStartWithoutRadio }: StartPanelProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [controlsOpen, setControlsOpen] = useState(false)
   const [keyboardInput, setKeyboardInput] = useState(false)
 
   useEffect(() => {
     buttonRef.current?.focus()
+    function cycle(event: KeyboardEvent) {
+      if (event.target !== buttonRef.current || !event.key.startsWith("Arrow")) return
+      event.preventDefault()
+      const direction = ["ArrowLeft","ArrowUp"].includes(event.key) ? -1 : 1
+      onPick(routes[(routes.indexOf(route)+direction+routes.length)%routes.length])
+    }
+    window.addEventListener("keydown", cycle)
     // Tab can originate outside the panel after a click on the backdrop.
     function onKeyDown(event: KeyboardEvent) {
       if (["Tab", "Enter", " "].includes(event.key) || event.key.startsWith("Arrow")) {
@@ -36,8 +45,11 @@ export function StartPanel({ onStart, onStartWithoutRadio }: StartPanelProps) {
       }
     }
     window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+    return () => {
+      window.removeEventListener("keydown", cycle)
+      window.removeEventListener("keydown", onKeyDown)
+    }
+  }, [onPick])
 
   return (
     <div
@@ -49,7 +61,18 @@ export function StartPanel({ onStart, onStartWithoutRadio }: StartPanelProps) {
       <section className="start-menu" aria-labelledby="start-title">
         <p className="menu-kicker">Indian highway</p>
         <h1 id="start-title">{APP_NAME}</h1>
-        <p className="menu-tagline">A long drive in an Indian truck cab, with the 90s on the cassette deck.</p>
+        <div className="routes" role="group" aria-label="Choose a highway" onKeyDown={e => {
+          const delta = ["ArrowRight","ArrowDown"].includes(e.key) ? 1 : ["ArrowLeft","ArrowUp"].includes(e.key) ? -1 : 0
+          if (delta) {
+            e.preventDefault()
+            onPick(routes[(routes.indexOf(route)+delta+routes.length)%routes.length])
+          }
+        }}>
+          {routes.map(r => <button key={r.id} aria-pressed={r.id === route.id} onClick={() => onPick(r)}>
+            <strong>{r.name}</strong><span>{distanceLabel(r)}</span>
+            <small>{r.road} · {r.rain ? "Monsoon" : r.script === "hi" ? "Dry hills" : "Paddy fields"}</small>
+          </button>)}
+        </div>
         <div
           className="menu-actions"
           onKeyUp={(event) => {

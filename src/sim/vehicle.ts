@@ -1,3 +1,4 @@
+import { boreCentre, boreRadius, tunnelClearance } from "../engine/routes"
 import { hash2 } from "./random"
 import type { RoadPath } from "./road"
 import { DRIVETRAIN_EFFICIENCY, FINAL_DRIVE, GEAR_RATIOS, MASS_KG, WHEEL_RADIUS_M, type Drivetrain } from "./drivetrain"
@@ -86,8 +87,12 @@ export class Vehicle {
     this.acceleration = this.v > 0 || acceleration > 0 ? (this.v - oldV) / Math.max(dt, 0.0001) : acceleration
 
     let scrape = false
-    if (Math.abs(this.x) > GUARD_RAIL_X) {
-      this.x = Math.sign(this.x) * GUARD_RAIL_X
+    const clearance = tunnelClearance(this.s)
+    const halfWidth = boreRadius - 1.35
+    const left = lerp(-GUARD_RAIL_X, boreCentre - halfWidth, clearance)
+    const right = lerp(GUARD_RAIL_X, boreCentre + halfWidth, clearance)
+    if (this.x < left || this.x > right) {
+      this.x = clamp(this.x, left, right)
       this.psi *= 0.5
       this.v *= Math.max(0, 1 - 0.4 * dt)
       scrape = this.v > 0.4

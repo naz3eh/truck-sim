@@ -3,9 +3,11 @@ import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometr
 import type { QualityTier } from "@/config"
 import { hash2 } from "@/sim/random"
 import type { RoadPath } from "@/sim/road"
-import { terrainOffset } from "./terrainHeight"
+import { ridgeHeight, terrainOffset } from "./terrainHeight"
+import { route, insideTunnel } from "./routes"
 import { applySway } from "./wind"
 
+const dryTint = new THREE.Color(1,.69,.52)
 const greens = [0x4a6b2a, 0x3d5f2b, 0x587a30]
 
 function tree(palm: boolean, banyan = false, paint = false) {
@@ -148,17 +150,21 @@ export class RoadTrees {
     }
     const limit = this.tier === "high" ? 120 : this.tier === "medium" ? 70 : 0
     const plant = (s: number, x: number, type: THREE.InstancedMesh) => {
+      if (insideTunnel(s)) return
       if (s < player - 40 || s > player + 960) return
       if (s > 2900 && Math.abs((s + 1500) % 3000 - 1500) < 85) return
       const sample = road.sample(s)
-      const mesh = Math.hypot(s - player, x) > limit ? this.far : type
+      const mesh = type===this.palm && route.script==="kn" && s-player<180 ? type : Math.hypot(s - player, x) > limit ? this.far : type
       const d = this.dummy
-      d.position.set(sample.x - sample.tangentZ * x, sample.y + terrainOffset(s, x) + Math.sin(sample.banking) * x, sample.z + sample.tangentX * x)
+      d.position.set(sample.x - sample.tangentZ * x, sample.y + terrainOffset(s, x) + ridgeHeight(s,x) + Math.sin(sample.banking) * x, sample.z + sample.tangentX * x)
       d.rotation.y = mesh === this.far ? 0 : hash2(s, x) * 6.28
       const width = .72 + hash2(x, s)*.46
       d.scale.set(width, .72 + hash2(s, 94)*.66, width*(.84 + hash2(s, 39)*.28))
+      if (route.script==="hi") d.scale.multiplyScalar(.85-Math.max(0,s)*.000011)
       const tone = hash2(s, 91)
       this.tint.setRGB(.54+tone*.52, .68+tone*.32, .64+hash2(s, 85)*.36)
+      if (route.script==="hi") this.tint.multiply(dryTint)
+      if (route.script==="kn" && type===this.palm) d.scale.y=.73+hash2(s,42)*.27
       mesh.setColorAt(mesh.count, this.tint)
       d.updateMatrix()
       mesh.setMatrixAt(mesh.count++, d.matrix)
@@ -166,15 +172,29 @@ export class RoadTrees {
     for (let i = Math.floor((player - 80) / 24); i * 24 < player + 960; i++) {
       const x = 12 + hash2(i, 2) * 5
       const species = hash2(i, 31)
+      if (route.script==="kn") {
+        const grove = Math.floor(i/5)
+        if (hash2(i,81)>.13) plant(i*24+hash2(i,7)*6, -13-hash2(grove,22)*6, this.palm)
+        if (hash2(i,82)>.16) plant(i*24+9+hash2(i,10)*6, 25+hash2(grove,24)*8, this.palm)
+        continue
+      }
+      if (route.script==="hi") {
+        if (species>.36) plant(i*24+hash2(i,46)*15,species>.65 ? -x : 24+hash2(i,8)*7,this.neem)
+        continue
+      }
+      if (i>70 && i<270) {
+        plant(24*i+9,-21,this.neem)
+        plant(24*i+15,34,this.banyan)
+      }
       if (species>.1) plant(24*i + hash2(i,5)*19, -x, species>.83 ? this.palm : x<14 ? this.painted : this.neem)
       plant(24*i + hash2(i,6)*20, 26+hash2(i,7)*16, hash2(i,46)>.74 ? this.palm : this.neem)
     }
     for (let i = Math.floor((player - 120) / 400); i * 400 < player + 960; i++) {
-      for (let j = 0; j < 4; j++) plant(i * 400 + 33 + j * 9, -32 - hash2(i, j) * 9, this.palm)
+      if (route.script!=="hi") for (let j = 0; j < 4; j++) plant(i * 400 + 33 + j * 9, -32 - hash2(i, j) * 9, this.palm)
     }
     for (let i = Math.floor((player - 1100) / 1200); i * 1200 < player + 960; i++) {
       const dhaba = i * 1200 + 520 + hash2(i, 77) * 520
-      for (let j = 0; j < 3; j++) plant(dhaba + 13 + j * 6, -25 - hash2(i, j) * 6, this.palm)
+      if (route.script!=="hi") for (let j = 0; j < 3; j++) plant(dhaba + 13 + j * 6, -25 - hash2(i, j) * 6, this.palm)
     }
     for (let i = Math.floor((player - 200) / 600); i * 600 < player + 960; i++) plant(i * 600 + 96, 29, this.banyan)
     for (const m of this.meshes) {
