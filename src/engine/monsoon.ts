@@ -5,50 +5,87 @@ import * as THREE from "three"
 import type { WorldSnapshot } from "@/sim/world"
 import type { RoadChunks } from "./roadChunks"
 
-// Stretch the nearest silhouettes over the water film in road coordinates.
+// The reflected eye ray intersects a billboard at each vehicle and the
+// actual gantry plane. All positions share the floating render origin.
+const film = `
+  if (weather.x > .001) {
+    vec3 ray = pavement - cameraPosition;
+    float distanceXZ = max(.1, length(ray.xz));
+    vec2 direction = ray.xz / distanceXZ;
+    float slope = max(.001, -ray.y / distanceXZ);
+    float x = lane.x;
+    float s = lane.y;
+    float breakup = sin(s*17. + sin(x*14.)) + .58*sin(s*31.+x*5.);
+    float ripple = breakup * (.036+.022*sin(s*2.+x*3.)) * (1.-smoothstep(18.,80.,distanceXZ));
+    float water = smoothstep(.4,1.55,sin(x*2.3+s*.53)+cos(s*1.31-x)+ripple);
+    float track = abs(abs(mod(x+1.75,3.5)-1.75)-.94);
+    float grazing = pow(1.-clamp(slope,0.,1.),3.);
+    float gloss = (.12+.22*grazing+.2*water)*(.6+.4*smoothstep(.0,.52,track));
+    vec3 reflected = vec3(.42,.51,.60)*(.055+.945*weather.y);
+    float kerb = 1.-smoothstep(.0,.55,abs(x-5.34+ripple));
+    reflected *= 1.-kerb*(.4+.32*sin(s*2.094));
+
+    vec2 eyeToGate = gate.xy - cameraPosition.xz;
+    float t = dot(eyeToGate,gate.zw) / max(.1,dot(direction,gate.zw));
+    if (t>distanceXZ && t<170.) {
+      float lateral = dot(direction*t-eyeToGate,vec2(-gate.w,gate.z));
+      float height = slope*(t-distanceXZ) + pavement.y-weather.z + ripple*6.;
+      vec2 uv = vec2((lateral+.9)/13.4,(height-7.35)/2.52)+.5;
+      vec3 sign = textureLod(boardMap,clamp(uv,0.,1.),3.+water).rgb;
+      float edge = max(abs(uv.x-.5),abs(uv.y-.5));
+      float strength = .84*(1.-smoothstep(85.,170.,t));
+      reflected = mix(reflected,sign*(.28+1.05*weather.y),strength*(1.-smoothstep(.44,.57,edge)));
+      reflected *= 1.-.62*strength*(1.-smoothstep(.1,.33,abs(abs(lateral+1.)-6.98)))*(1.-smoothstep(8.,9.,height));
+    }
+    for (int i=0;i<4;i++) {
+      vec4 vehicle = vehicles[i];
+      vec2 toVehicle = vehicle.xy-cameraPosition.xz;
+      float ahead = dot(toVehicle,direction)-distanceXZ;
+      if (vehicle.z==0. || ahead<0. || ahead>65.) continue;
+      float width = abs(vehicle.z);
+      float side = abs(dot(toVehicle,vec2(-direction.y,direction.x))+ripple);
+      float h = slope*ahead + ripple*2.;
+      float tall = step(1.,width);
+      float silhouette = (1.-smoothstep(width*.8,width*1.15,side)) *
+                         (1.-smoothstep(1.1+tall*1.5,1.8+tall*2.,h));
+      float fade = 1.-smoothstep(35.,85.,ahead+distanceXZ);
+      reflected *= 1.-.87*silhouette*fade;
+      float lamp = abs(side-width*.69);
+      float streak = exp(-lamp*lamp*36.-abs(h-.78)*1.24);
+      vec3 tint = vehicle.z<0. ? vec3(1.6,1.38,1.02) : vec3(1.,.032,.008);
+      reflected += tint * fade * streak * vehicle.w * (1.+ripple*3.);
+    }
+    vec2 cell = fract(lane*1.5)-.5;
+    float ring = abs(length(cell)-fract(weather.w*1.6+sin(dot(floor(lane*1.5),vec2(5.,13.))))*.4);
+    reflected += .15*water*(1.-smoothstep(.0,.035,ring))*(1.-smoothstep(6.,18.,distanceXZ));
+    outgoingLight = mix(outgoingLight,outgoingLight*.55 + reflected*gloss*(.85+ripple),weather.x);
+  }
+  #include <opaque_fragment>`
+
 export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadPath) {
-  const updateRoadside = expressway(world, path)
+  const roadside = expressway(world, path)
   const spray = wheelMist(world,path)
   const weather = new THREE.Vector4()
-  const traffic = Array.from({length: 4}, () => new THREE.Vector3())
+  const gatePlane = new THREE.Vector4()
+  const traffic = Array.from({length: 4}, () => new THREE.Vector4())
   const material = road.asphaltMaterial
   material.onBeforeCompile = shader => {
     shader.uniforms.weather = { value: weather }
+    shader.uniforms.boardMap = { value: roadside.map }
+    shader.uniforms.gate = { value: gatePlane }
     shader.uniforms.vehicles = { value: traffic }
-    shader.vertexShader = "varying vec2 lane;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+    shader.vertexShader = "varying vec2 lane; varying vec3 pavement;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
       #include <begin_vertex>
+      pavement = (modelMatrix * vec4(position,1.)).xyz;
       lane = vec2(uv.x * 72. - 36., uv.y * 192.);`)
     shader.fragmentShader = `
       varying vec2 lane;
       uniform vec4 weather;
-      uniform vec3 vehicles[4];
-    ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
-      if (weather.x > .001) {
-        float d = vViewPosition.z;
-        float x = lane.x;
-        float ripple = sin(lane.y*18. + sin(x*14.))*.045 + sin(lane.y*33.+x*4.)*.035;
-        float water = smoothstep(.58,1.5,sin(x*2.3+lane.y*.53)+cos(lane.y*1.31-x)+ripple);
-        float track = abs(abs(mod(x+1.75,3.5)-1.75)-.94);
-        float film = .12 + .085*smoothstep(.0,.55,track) + .13*water;
-        vec3 sky = vec3(.50,.59,.68) * (.10+.90*weather.y);
-        float kerb = 1.-smoothstep(.0,.65,abs(x-5.34+ripple));
-        sky *= 1.-kerb*(.4+.32*sin(lane.y*2.094));
-        float gate = weather.z-d+4.*ripple;
-        sky = mix(sky, vec3(.018,.115,.095)*weather.y, .8*smoothstep(0.,3.,gate)* (1.-smoothstep(7.,15.,gate)));
-        for (int i=0;i<4;i++) {
-          vec3 car = vehicles[i];
-          float gap = car.y-d;
-          float side = abs(x-car.x+ripple);
-          float fade = smoothstep(0.,1.,gap)*(1.-smoothstep(3.,car.z*10.,gap));
-          sky *= 1.-.91*fade*(1.-smoothstep(car.z*.8,car.z*1.16,side));
-          sky += vec3(.85,.045,.012)*fade*(1.-smoothstep(.0,.2,abs(side-car.z*.7)));
-        }
-        vec2 cell = fract(lane*1.5)-.5;
-        float ring = abs(length(cell)-fract(weather.w*1.6+sin(dot(floor(lane*1.5),vec2(5.,13.))))*.4);
-        sky += .15*water*(1.-smoothstep(.0,.035,ring))*(1.-smoothstep(6.,18.,d));
-        outgoingLight = mix(outgoingLight, outgoingLight*.54 + sky*film*(.87+ripple), weather.x);
-      }
-      #include <opaque_fragment>`)
+      varying vec3 pavement;
+      uniform sampler2D boardMap;
+      uniform vec4 gate;
+      uniform vec4 vehicles[4];
+    ` + shader.fragmentShader.replace("#include <opaque_fragment>", film)
   }
   material.needsUpdate = true
   const soil = road.terrainMaterial
@@ -66,14 +103,26 @@ export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadP
   soil.needsUpdate = true
   return (snapshot: WorldSnapshot, wet: number, light: number, chase: boolean, count: number) => {
     spray(snapshot,wet,light,count)
-    const offset = chase ? 11 : 0
-    const gate = 61 + Math.floor((snapshot.distance + 30)/520)*520
-    updateRoadside(snapshot.distance, gate)
-    weather.set(wet, light, gate - snapshot.distance + offset, snapshot.time)
-    for (let i = 0; i < traffic.length; i++) {
-      const car = snapshot.trafficSame[i]
-      traffic[i].set(car.x, car.active && i<count ? car.s - snapshot.distance + offset - car.length / 2 : -100, car.kind === "car" ? .88 : 1.35)
+    const gate = roadside.update(snapshot.distance)
+    const base = path.sample(gate)
+    gatePlane.set(base.x + world.position.x, base.z + world.position.z, base.tangentX, base.tangentZ)
+    weather.set(wet, light, base.y + world.position.y, snapshot.time)
+    if (wet < .001) return
+    let used = 0
+    for (const list of [snapshot.trafficSame, snapshot.trafficOncoming]) {
+      const limit = list === snapshot.trafficSame ? count : Math.max(2, Math.ceil(count*.7))
+      for (let i=0; i<limit && used<traffic.length; i++) {
+        const car = list[i]
+        const face = car.s - car.length*.5
+        if (!car.active || face < snapshot.distance - (chase ? 11 : 0) || face > snapshot.distance + 86) continue
+        const r = path.sample(face)
+        traffic[used++].set(
+          r.x-r.tangentZ*car.x+world.position.x, r.z+r.tangentX*car.x+world.position.z,
+          (car.oncoming ? -1 : 1) * car.width*.48, car.braking ? 2.4 : .95
+        )
+      }
     }
+    while (used<traffic.length) traffic[used++].set(0,0,0,0)
   }
 }
 

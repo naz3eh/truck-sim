@@ -163,8 +163,7 @@ export class CabInterior {
   private readonly reelRight: THREE.Mesh
   private readonly fringeMesh: THREE.InstancedMesh
   private readonly fringeCount = 43
-  private readonly wiperLeftPivot = new THREE.Group()
-  private readonly wiperRightPivot = new THREE.Group()
+  private readonly blades: THREE.InstancedMesh
   private readonly dummy = new THREE.Object3D()
   private readonly dashGlow: THREE.Mesh
   private readonly dirtMaterial: THREE.MeshBasicMaterial
@@ -238,10 +237,8 @@ export class CabInterior {
       spoke.rotateZ(rotation)
       wheelParts.push(spoke)
     }
-    const wheel = mergedMesh(wheelParts, wheelMaterial)
-    const hornPad = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 24), blackMaterial)
-    hornPad.rotation.x = Math.PI / 2
-    this.wheelGroup.add(wheel, hornPad)
+    wheelParts.push(new THREE.CylinderGeometry(.085, .085, .03, 24).rotateX(Math.PI / 2))
+    this.wheelGroup.add(mergedMesh(wheelParts, wheelMaterial))
     this.wheelGroup.position.set(0.38, 1.53, -0.56)
     this.wheelGroup.rotation.x = -0.54
     const column = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.07, 0.42, 18), blackMaterial)
@@ -262,14 +259,12 @@ export class CabInterior {
     ], lowerMaterial)
     this.group.add(this.wheelGroup, column, cabin)
 
-    const pillarMaterial = new THREE.MeshStandardMaterial({ color: 0x242932, roughness: 0.72 })
-    const pillars = mergedMesh([
+    const pillars = [
       boxPart(0.02, 1.52, 0.03, -1.58, 2.24, -1.34, 0, 0, -0.12),
       boxPart(0.02, 1.52, 0.03, 1.58, 2.24, -1.34, 0, 0, 0.12),
       boxPart(8.0, 0.06, 2.4, 0, 3.22, -0.2),
       boxPart(8.0, 0.2, 0.07, 0, 3.09, -1.4),
-    ], pillarMaterial)
-    this.group.add(pillars)
+    ]
     const sunStrip = new THREE.Mesh(
       new THREE.PlaneGeometry(3.18, 0.34),
       new THREE.MeshBasicMaterial({ map: makeSunStripTexture(), transparent: true, depthWrite: false, opacity: 0.72 })
@@ -307,6 +302,7 @@ export class CabInterior {
     this.mirrorRight.rotation.y = -0.28
     const armMaterial = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.6, metalness: 0.35 })
     const armsAndHandles = mergedMesh([
+      ...pillars,
       boxPart(0.39, 0.27, 0.025, -1.72, 2.0, -1.65, 0, 0.28, 0),
       boxPart(0.39, 0.27, 0.025, 1.72, 2.0, -1.65, 0, -0.28, 0),
       boxPart(0.02, 0.02, 0.62, -1.52, 1.9, -1.18, 0, -0.3, 0),
@@ -338,18 +334,13 @@ export class CabInterior {
     this.group.add(this.nimbuGroup)
 
     const wiperMaterial = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.5, metalness: 0.35 })
-    const makeWiper = (pivot: THREE.Group, x: number) => {
-      const wiper = mergedMesh([
-        boxPart(.017, .73, .016, -.018, .365, 0),
-        boxPart(.027, .97, .018, 0, .70, 0),
-        boxPart(.054, .055, .024, 0, .69, 0),
-      ], wiperMaterial)
-      pivot.add(wiper)
-      pivot.position.set(x, 1.66, -1.32)
-      this.group.add(pivot)
-    }
-    makeWiper(this.wiperLeftPivot, -.96)
-    makeWiper(this.wiperRightPivot, .57)
+    this.blades = new THREE.InstancedMesh(mergeGeometries([
+      boxPart(.017, .73, .016, -.018, .365, 0),
+      boxPart(.027, .97, .018, 0, .70, 0),
+      boxPart(.054, .055, .024, 0, .69, 0),
+    ]), wiperMaterial, 2)
+    this.blades.frustumCulled = false
+    this.group.add(this.blades)
 
     const dashReflection = new THREE.Mesh(
       new THREE.PlaneGeometry(1.9, 0.34),
@@ -400,8 +391,14 @@ export class CabInterior {
       this.fringeMesh.setMatrixAt(i, this.dummy.matrix)
     }
     this.fringeMesh.instanceMatrix.needsUpdate = true
-    this.wiperLeftPivot.rotation.z = -1.39 + snapshot.wiperAngle * 1.22
-    this.wiperRightPivot.rotation.z = this.wiperLeftPivot.rotation.z
+    this.dummy.rotation.set(0, 0, -1.39 + snapshot.wiperAngle * 1.22)
+    this.dummy.scale.setScalar(1)
+    for (let i = 0; i < 2; i++) {
+      this.dummy.position.set(i ? .57 : -.96, 1.66, -1.32)
+      this.dummy.updateMatrix()
+      this.blades.setMatrixAt(i, this.dummy.matrix)
+    }
+    this.blades.instanceMatrix.needsUpdate = true
   }
 
   setDashGlow(nightBlend: number, goldenBlend: number, engineRunning: boolean): void {
