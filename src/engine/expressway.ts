@@ -75,7 +75,7 @@ export function expressway(world: THREE.Group, road: RoadPath) {
   let last = -Infinity
   return (s: number, gate: number) => {
     place(gantry,gate,0)
-    place(houses,gate+11,-19)
+    place(houses,gate+11,-24)
     gantry.visible = houses.visible = gate-s < 350
     const start = Math.floor(s/3)*3-36
     if (start !== last) {

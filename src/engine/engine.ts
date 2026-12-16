@@ -223,10 +223,10 @@ export class TruckEngine {
       }
       this.latestSnapshot = this.world.snapshot(this.input)
     }
-    if (preset?.startsWith("rain-")) {
+    if (this.input.rainOn) {
       const traffic = this.world.traffic
       Object.assign(traffic.sameDirection[0], { s: 44, x: 0, lane: 1, targetLane: 1 })
-      Object.assign(traffic.sameDirection[2], { s: 17, active: true, kind: "car", x: -3.5, lane: 0, targetLane: 0, length: 4, speed: 19, baseSpeed: 19 })
+      Object.assign(traffic.sameDirection[2], { s: 17, active: true, kind: "car", x: -3.5, lane: 0, targetLane: 0, length: 4, width: 1.9, speed: 19, baseSpeed: 19 })
       Object.assign(traffic.oncoming[1], { s: 30, active: true, kind: "car" })
       this.latestSnapshot = this.world.snapshot(this.input)
     }
@@ -845,7 +845,7 @@ export class TruckEngine {
       (dayFog.b * this.dayBlend + goldenFog.b * this.goldenBlend + nightFog.b * this.nightBlend) / fogTotal
     )
     this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color, this.wetness)
-    this.monsoon?.(snapshot, this.wetness, this.dayBlend + .56 * this.goldenBlend, this.cameraController.mode === "chase")
+    this.monsoon?.(snapshot, this.wetness, this.dayBlend + .56 * this.goldenBlend, this.cameraController.mode === "chase", this.quality.settings.trafficCount)
     const wetTarget = this.input.rainOn ? 1 : 0
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 1.25)
     fog.density = ((0.00265 * this.dayBlend + 0.0031 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 1.6)
@@ -968,6 +968,7 @@ export class TruckEngine {
     this.motionBlurPass.uniforms.cabMask.value = this.cameraController.mode === "driver" ? 1 : 0
     this.finishPass.uniforms.vignette.value = 0.16 + 0.1 * speedT
     this.finishPass.uniforms.grain.value = this.cameraController.reducedMotion ? 0.005 : 0.012
+    this.finishPass.uniforms.wet.value = this.wetness
     this.finishPass.uniforms.seed.value = now * 61.7
     this.composer.render()
     this.updateStore(dt, snapshot, radioState)
