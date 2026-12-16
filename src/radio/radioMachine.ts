@@ -3,6 +3,7 @@ import { TRACKS } from "./tracks"
 export type RadioStatus = "idle" | "loading" | "playing" | "paused" | "blocked" | "failed"
 
 export interface RadioState {
+  readonly tracks: typeof TRACKS
   status: RadioStatus
   order: number[]
   orderIndex: number
@@ -57,8 +58,9 @@ export function shuffledOrder(count: number, random: () => number): number[] {
   return order
 }
 
-export function initialRadioState(order: number[], volume = 55): RadioState {
+export function initialRadioState(order: number[], volume = 55, tracks = TRACKS): RadioState {
   return {
+    tracks,
     status: "idle",
     order,
     orderIndex: 0,
@@ -82,7 +84,7 @@ export function currentTrackIndex(state: RadioState): number {
 }
 
 export function currentVideoId(state: RadioState): string {
-  const track = TRACKS[currentTrackIndex(state)]
+  const track = state.tracks[currentTrackIndex(state)]
   return state.usingAlternate ? track.alternateId : track.primaryId
 }
 
@@ -270,6 +272,6 @@ export function reduceRadio(state: RadioState, event: RadioEvent): RadioTransiti
 export function radioAnnouncement(state: RadioState): string {
   if (state.status === "failed") return state.message
   if (state.message) return state.message
-  const track = TRACKS[currentTrackIndex(state)]
+  const track = state.tracks[currentTrackIndex(state)]
   return `${track.title}, ${track.artists}, ${track.film}`
 }

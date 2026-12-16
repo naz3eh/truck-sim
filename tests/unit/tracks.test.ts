@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { MIX_URL } from "@/config"
+import { mixUrl } from "@/config"
 import { TRACKS } from "@/radio/tracks"
 
 describe("radio playlist", () => {
@@ -17,6 +17,6 @@ describe("radio playlist", () => {
   })
 
   it("builds the mix link from all primary ids", () => {
-    for (const track of TRACKS) expect(MIX_URL).toContain(track.primaryId)
+    for (const track of TRACKS) expect(mixUrl("delhi-jaipur")).toContain(track.primaryId)
   })
 })

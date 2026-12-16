@@ -1,6 +1,6 @@
 import { destination, remaining, route } from "@/engine/routes"
 import { CircleHelp } from "lucide-react"
-import { MIX_URL } from "@/config"
+import { mixUrl } from "@/config"
 import type { EngineUiState, TruckEngine } from "@/engine/engine"
 import { KeyHints } from "./KeyHints"
 import { QuickToggles } from "./QuickToggles"
@@ -17,7 +17,7 @@ export function Hud({ engine, state }: HudProps) {
   return (
     <div className="hud" data-visible={state.hudVisible}>
       {!CLEAN_MODE ? <div className="trip-counter">{destination()[1]} {Math.ceil(remaining(route,state.tripKm*1000))} km · scaled 1:{route.scale}</div> : null}
-      {!CLEAN_MODE ? <a className="mix-link" href={MIX_URL} target="_blank" rel="noopener noreferrer">
+      {!CLEAN_MODE ? <a className="mix-link" href={mixUrl(route.id)} target="_blank" rel="noopener noreferrer">
         Open the mix on YouTube
       </a> : null}
       {!CLEAN_MODE ? <button

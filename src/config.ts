@@ -1,9 +1,9 @@
-import { TRACKS } from "@/radio/tracks"
+import { tracksForRoute } from "@/radio/playlists"
 
 export const APP_NAME = "Highway 90s"
 export const REPO_URL = "https://github.com/naz3eh/truck-sim"
 export const AUTHOR_URL = "https://x.com/naz3eh"
-export const MIX_URL = `https://www.youtube.com/watch_videos?video_ids=${TRACKS.map((track) => track.primaryId).join(",")}`
+export const mixUrl = (id: string) => `https://www.youtube.com/watch_videos?video_ids=${tracksForRoute(id).map((track) => track.primaryId).join(",")}`
 export const RADIO_PLAYER_HIDDEN = true
 
 export const QUALITY = {
