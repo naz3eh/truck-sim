@@ -1,4 +1,4 @@
-import { route, lengthMetres, remaining, destination } from "./routes"
+import { insideTunnel, route, lengthMetres, remaining, destination } from "./routes"
 import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { hash2 } from "@/sim/random"
@@ -558,7 +558,7 @@ export class RoadsideProps {
     for (let i = 0; i < 16; i += 1) {
       const s = base + i * 48
       const relative = s - this.playerS
-      if (relative < -70 || relative > 430) continue
+      if (relative < -70 || relative > 430 || insideTunnel(s)) continue
       const pose = poseOnRoad(this.road, s, 6.75)
       const poleIndex = poleCount
       poleCount += 1
@@ -803,7 +803,7 @@ export class RoadsideProps {
       const slot = Math.floor(base / 72) + i
       const s = slot * 72 + 35
       const relative = s - this.playerS
-      if (relative < -70 || relative > 430) continue
+      if (relative < -70 || relative > 430 || insideTunnel(s)) continue
       const pose = poseOnRoad(this.road, s, -13.8)
       const groundY = pose.y + terrainOffset(s, -13.8)
       if (slot % 6 === 0) this.setInstance(this.transformers, this.transformers.count++, pose.x, groundY, pose.z, pose.yaw)
@@ -879,7 +879,7 @@ export class RoadsideProps {
         this.drawMilestone(i, s)
       }
       const pose = poseOnRoad(this.road, s, lateral)
-      milestone.group.visible = s <= lengthMetres(route) && s > this.playerS - 60 && s < this.playerS + 360
+      milestone.group.visible = !insideTunnel(s) && s <= lengthMetres(route) && s > this.playerS - 60 && s < this.playerS + 360
       milestone.group.position.set(pose.x, pose.y + terrainOffset(s, lateral), pose.z)
       milestone.group.rotation.y = pose.yaw + (right ? -0.35 : 0.25)
     }
@@ -888,10 +888,12 @@ export class RoadsideProps {
   private updateStops(playerS: number) {
     this.stalls.count = 0
     for (let i = Math.floor((playerS - 140) / 500); i * 500 < playerS + 440; i++) {
-      const s = i * 500 + 49
+      const seed = route.terrain==="ridge" ? 17 : route.terrain==="fields" ? 53 : 91
+      const s = i * 500 + 37 + hash2(i,seed)*102
+      if (insideTunnel(s) || hash2(i,seed+1)<.24) continue
       if (s < playerS - 75 || s > playerS + 400) continue
       const p = poseOnRoad(this.road, s, -18)
-      this.setInstance(this.stalls, this.stalls.count++, p.x, p.y + terrainOffset(s, -18), p.z, p.yaw + 0.65)
+      this.setInstance(this.stalls, this.stalls.count++, p.x, p.y + terrainOffset(s, -18), p.z, p.yaw + .32 + hash2(i,seed+2)*.65)
     }
     this.stalls.instanceMatrix.needsUpdate = true
     const s = Math.ceil((playerS - 240) / 4000) * 4000 + 164

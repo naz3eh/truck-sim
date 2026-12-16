@@ -1,7 +1,9 @@
-import { portals, verge } from "./landmarks"
+import { neighbourhoods } from "./settlements"
+import { portals } from "./tunnel"
+import { verge } from "./landmarks"
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
-import { hash2, mulberry32 } from "@/sim/random"
+import { hash2 } from "@/sim/random"
 import { PaintedParts } from "./cabTrim"
 
 import { route, tunnels, lengthMetres, remaining, boardFont, destination } from "./routes"
@@ -57,46 +59,6 @@ function boards() {
 }
 
 // Combine a settlement into one draw and replace it while behind the cab.
-function settlement(index: number) {
-  const row = new PaintedParts()
-  const random = mulberry32(index + 9048)
-  const walls = route.script==="hi" ? [0xe1ad75,0xce8155,0xcd9984] : route.script==="kn" ? [0x71b7a2,0xd6b27a,0xb1a8cf] : [0xd89771,0x72b9ad,0xe3af62,0xcd8b93,0x849bbd,0xeabf93]
-  const trim = [0x953a32,0x38625c,0x634447,0x985921]
-  let z = 0
-  const count = 3 + Math.floor(random()*3)
-  for (let i=0;i<count;i++) {
-    const h = 3 * (1 + Math.floor(random()*3))
-    const x = random()*4 - 2
-    const depth = 8 + random()*3
-    const wall = walls[Math.floor(random()*walls.length)]
-    const accent = trim[Math.floor(random()*trim.length)]
-    const balcony = random() > .45
-    row.box(8,h+3,depth,wall,x,h/2-1.5,z)
-    for (let y=0;y<=h;y+=3) {
-      row.box(8.5,.22,depth+.55,accent,x,y,z)
-      if (y===h) break
-      for (let j=-1;j<=1;j++) {
-        const window = random()>.7 ? 0x657473 : 0x263944
-        const offset = z+j*depth*.31
-        row.box(.18,1.7,1.76,0xffecd1,x+4,y+1.6,offset)
-        row.box(.2,1.4,1.44,window,x+4.02,y+1.6,offset)
-        row.box(1.46,1.4,.16,window,x+j*2.6,y+1.6,z+depth/2)
-        row.box(.24,1.45,.072,accent,x+4.04,y+1.6,offset)
-      }
-      if (balcony && y>0) {
-        row.box(1.3,.2,depth,0xded4ba,x+4.6,y,z)
-        row.box(.13,.77,depth,wall,x+5.14,y+.42,z)
-      } else {
-        row.box(.86,.15,depth,accent,x+4.32,y+2.52,z)
-      }
-    }
-    if (random()>.45) row.add(new THREE.CylinderGeometry(.77,.81,1.3,10),0x374450,x-1,h+.75,z)
-    else row.box(3.4,1.6,3,wall,x-1,h+.8,z-1)
-    z += depth + 4 + random()*7
-  }
-  return row.mesh()
-}
-
 export function expressway(world: THREE.Group, road: RoadPath) {
   const updateVerge = verge(world,road)
   portals(world,road)
@@ -111,7 +73,8 @@ export function expressway(world: THREE.Group, road: RoadPath) {
   for (let i=0;i<12;i++) steel.add(new THREE.BoxGeometry(.09,2.86,.09).rotateZ(i%2 ? .43 : -.43),0x7b8284,-7.42+i*1.16,7.32,0)
   const { board, canvas, map } = boards()
   gantry.add(steel.mesh(), board)
-  const houses = settlement(0)
+  const village = neighbourhoods()
+  const { houses } = village
   const kerb = new THREE.InstancedMesh(new THREE.BoxGeometry(.38,.36,1.51),new THREE.MeshStandardMaterial({roughness:.74}),144)
   kerb.frustumCulled = false
   kerb.userData.skipGtao = true
@@ -149,17 +112,16 @@ export function expressway(world: THREE.Group, road: RoadPath) {
     const gate = markers[next] ?? end
     if (index!==next) {
       index = next
-      const replacement = settlement(index)
-      houses.geometry.dispose()
-      houses.geometry = replacement.geometry
-      replacement.material.dispose()
       paintBoard(canvas, gate)
       map.needsUpdate = true
     }
     place(gantry,gate,0)
-    place(houses,gate + (index ? 17+hash2(index,27)*32 : 4), -24-hash2(index,22)*4)
     gantry.visible = gate-s < 350
-    houses.visible = gantry.visible && (gate >= end || (index%4 !== 2 && Math.abs(gate-end/2)>100))
+    const site = village.update(s)
+    if (site && houses.visible) {
+      place(houses,site.at,site.offset)
+      if (site.far) houses.rotateY(Math.PI)
+    }
     const start = Math.floor(s/3)*3-36
     if (start !== last) {
       for (let i=0;i<144;i++) {

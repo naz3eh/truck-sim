@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { route, lengthMetres, remaining, boardFont, destination } from "./routes"
+import { insideTunnel, route, lengthMetres, remaining, boardFont, destination } from "./routes"
 import type { RoadPath } from "@/sim/road"
 import { speedLimitForIndex, speedLimitSignPosition } from "@/sim/speedLimits"
 
@@ -242,7 +242,7 @@ export class SignPool {
 
   update(playerS: number, headlightsOn: boolean): void {
     for (const sign of this.speedLimitSigns) {
-      sign.group.visible = sign.s > playerS - 100 && sign.s < playerS + 540
+      sign.group.visible = !insideTunnel(sign.s) && sign.s > playerS - 100 && sign.s < playerS + 540
       while (sign.s < playerS - 80) {
         sign.index += this.speedLimitSigns.length
         this.placeSpeedLimitSign(sign)
@@ -256,7 +256,7 @@ export class SignPool {
     }
     for (const sign of this.signs) {
       while (sign.s < playerS - 90) this.place(sign, sign.s + 5000)
-      sign.group.visible = sign.s < lengthMetres(route) && sign.s > playerS - 120 && sign.s < playerS + 560
+      sign.group.visible = !insideTunnel(sign.s) && sign.s < lengthMetres(route) && sign.s > playerS - 120 && sign.s < playerS + 560
       const distance = sign.s - playerS
       let intensity = 0.05
       if (headlightsOn && distance > 0 && distance < 90) {

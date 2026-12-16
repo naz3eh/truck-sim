@@ -50,3 +50,16 @@ export const destination = () => route.towns[route.towns.length-1]
 export const boardFont = () => route.script === "kn" ? "Route Kannada" : "Noto Sans Devanagari Variable"
 export const tunnels = [[3180,3360],[4010,4210]]
 export const insideTunnel = (s: number) => route.terrain==="ghats" && tunnels.some(([start,end]) => s >= start && s <= end)
+
+// Match the twin-bore geometry. Keep the entire cab clear of the lining
+// before the front bumper enters and until the rear has left the portal.
+export const boreCentre = -1.7
+export const boreRadius = 6.9
+export function tunnelClearance(s: number) {
+  if (route.terrain !== "ghats") return 0
+  for (const [start,end] of tunnels) {
+    const outside = Math.max(start-s,s-end,0)
+    if (outside < 48) return Math.min(1,(48-outside)/36)
+  }
+  return 0
+}

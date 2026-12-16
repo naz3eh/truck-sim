@@ -173,12 +173,13 @@ export class RoadTrees {
       const x = 12 + hash2(i, 2) * 5
       const species = hash2(i, 31)
       if (route.script==="kn") {
-        plant(i*24, -14, this.palm)
-        plant(i*24+12, 27, this.palm)
+        const grove = Math.floor(i/5)
+        if (hash2(i,81)>.13) plant(i*24+hash2(i,7)*6, -13-hash2(grove,22)*6, this.palm)
+        if (hash2(i,82)>.16) plant(i*24+9+hash2(i,10)*6, 25+hash2(grove,24)*8, this.palm)
         continue
       }
       if (route.script==="hi") {
-        if (species>.36) plant(i*24,species>.65 ? -x : 25,this.neem)
+        if (species>.36) plant(i*24+hash2(i,46)*15,species>.65 ? -x : 24+hash2(i,8)*7,this.neem)
         continue
       }
       if (i>70 && i<270) {
