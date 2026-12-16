@@ -1,3 +1,4 @@
+import { sceneryRandom } from "./preset"
 import * as THREE from "three"
 
 const DAY_GROUND = new THREE.Color(0x4d5a32)
@@ -106,11 +107,11 @@ class BeamDust {
   }
 
   private reset(index: number, initial = false): void {
-    const z = initial ? -4 - Math.random() * 38 : -38 - Math.random() * 5
+    const z = initial ? -4 - sceneryRandom() * 38 : -38 - sceneryRandom() * 5
     const spread = Math.max(0.5, Math.abs(z) * 0.09)
-    this.positions[index * 3] = (Math.random() - 0.5) * spread * 1.7
+    this.positions[index * 3] = (sceneryRandom() - 0.5) * spread * 1.7
     const axisY = 1.45 + z * 0.024
-    this.positions[index * 3 + 1] = Math.max(0.12, axisY + (Math.random() - 0.5) * spread * 0.85)
+    this.positions[index * 3 + 1] = Math.max(0.12, axisY + (sceneryRandom() - 0.5) * spread * 0.85)
     this.positions[index * 3 + 2] = z
   }
 

@@ -1,3 +1,4 @@
+import { sceneryRandom } from "./preset"
 import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { WorldSnapshot } from "@/sim/world"
@@ -40,11 +41,11 @@ function makeGrainTexture(kind: "vinyl" | "brushed" | "rubber"): THREE.CanvasTex
     ctx.fillStyle = kind === "brushed" ? "#777777" : "#4a4a4a"
     ctx.fillRect(0, 0, 256, 256)
     for (let i = 0; i < 1800; i += 1) {
-      const shade = 55 + Math.random() * 80
+      const shade = 55 + sceneryRandom() * 80
       ctx.fillStyle = `rgba(${shade},${shade},${shade},${kind === "brushed" ? 0.18 : 0.12})`
-      if (kind === "brushed") ctx.fillRect(0, Math.random() * 256, 256, 0.6 + Math.random() * 1.4)
-      else if (kind === "rubber") ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5)
-      else ctx.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 0.7)
+      if (kind === "brushed") ctx.fillRect(0, sceneryRandom() * 256, 256, 0.6 + sceneryRandom() * 1.4)
+      else if (kind === "rubber") ctx.fillRect(sceneryRandom() * 256, sceneryRandom() * 256, 1.5, 1.5)
+      else ctx.fillRect(sceneryRandom() * 256, sceneryRandom() * 256, 1 + sceneryRandom() * 2, 0.7)
     }
   }
   const texture = new THREE.CanvasTexture(canvas)
@@ -98,10 +99,10 @@ function makeDirtTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, 512, 256)
     for (let i = 0; i < 170; i += 1) {
-      const x = Math.random() * 512
-      const y = Math.random() * 256
-      const radius = 1 + Math.random() * 5
-      const alpha = 0.018 + Math.random() * 0.045
+      const x = sceneryRandom() * 512
+      const y = sceneryRandom() * 256
+      const radius = 1 + sceneryRandom() * 5
+      const alpha = 0.018 + sceneryRandom() * 0.045
       const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius)
       gradient.addColorStop(0, `rgba(210, 196, 165, ${alpha})`)
       gradient.addColorStop(1, "rgba(210, 196, 165, 0)")
@@ -111,13 +112,13 @@ function makeDirtTexture(): THREE.CanvasTexture {
       ctx.fill()
     }
     for (let i = 0; i < 18; i += 1) {
-      ctx.strokeStyle = `rgba(215, 210, 190, ${0.012 + Math.random() * 0.018})`
-      ctx.lineWidth = 1 + Math.random() * 2
+      ctx.strokeStyle = `rgba(215, 210, 190, ${0.012 + sceneryRandom() * 0.018})`
+      ctx.lineWidth = 1 + sceneryRandom() * 2
       ctx.beginPath()
-      const x = Math.random() * 512
-      const y = Math.random() * 256
+      const x = sceneryRandom() * 512
+      const y = sceneryRandom() * 256
       ctx.moveTo(x, y)
-      ctx.quadraticCurveTo(x + 30 + Math.random() * 80, y + Math.random() * 18 - 9, x + 80 + Math.random() * 100, y + Math.random() * 26 - 13)
+      ctx.quadraticCurveTo(x + 30 + sceneryRandom() * 80, y + sceneryRandom() * 18 - 9, x + 80 + sceneryRandom() * 100, y + sceneryRandom() * 26 - 13)
       ctx.stroke()
     }
   }

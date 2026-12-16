@@ -1,3 +1,6 @@
+import { preset } from "./preset"
+import { hash2 } from "@/sim/random"
+import { sceneryRandom } from "./preset"
 import * as THREE from "three"
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js"
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js"
@@ -207,9 +210,13 @@ export class TruckEngine {
     const captureParams = new URLSearchParams(window.location.search)
     const captureMode = captureParams.get("capture") === "1"
     this.photoMode = captureMode || captureParams.get("photo") === "1"
-    const captureStart = captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
+    if (preset) {
+      Object.assign(this.world.traffic.sameDirection[0], { kind: "slowTruck", active: true, x: -3.5, lane: 0, targetLane: 0, s: 18, length: 10 })
+      this.latestSnapshot = this.world.snapshot(this.input)
+    }
+    const captureStart = preset === "golden-dhaba" ? 473 + hash2(0, 77) * 520 : captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
     const captureSpeed = captureMode ? Number(captureParams.get("captureSpeed") ?? "0") : 0
-    const requestedTime = captureParams.get("time")
+    const requestedTime = preset === "golden-dhaba" ? "golden" : preset === "night-traffic" ? "night" : captureParams.get("time")
     if (requestedTime === "day" || requestedTime === "golden" || requestedTime === "night") {
       this.timeOfDay = requestedTime
       this.dayBlend = requestedTime === "day" ? 1 : 0
@@ -748,13 +755,19 @@ export class TruckEngine {
     this.resize()
   }
 
+  private manual = false
   private readonly frame = (): void => {
+    if (this.manual) return
     if (this.disposed) return
     requestAnimationFrame(this.frame)
+    this.advance()
+  }
+
+  private advance(step?: number): void {
     const now = performance.now()
     const rawDt = (now - this.lastFrameTime) / 1000
     this.lastFrameTime = now
-    const dt = Math.min(0.05, Math.max(0, rawDt))
+    const dt = step ?? (preset && !this.engineRunning ? 0 : Math.min(0.05, Math.max(0, rawDt)))
     this.frameTimes.push(rawDt)
     if (this.frameTimes.length > 1200) this.frameTimes.splice(0, this.frameTimes.length - 1200)
 
@@ -774,7 +787,8 @@ export class TruckEngine {
     }
     const alpha = Math.max(0, Math.min(1, this.accumulator / FIXED_STEP))
     const visualS = this.previousS + (this.currentS - this.previousS) * alpha
-    this.renderFrame(dt, visualS, now / 1000)
+    this.renderer.info.reset()
+    this.renderFrame(preset && !this.engineRunning && !this.manual ? 1 / 60 : dt, visualS, preset ? this.latestSnapshot.time : now / 1000)
     if (this.adaptiveRatio) {
       const forcedMaximum = Math.min(window.devicePixelRatio || 1, this.quality.settings.pixelRatio)
       const nextRatio = this.quality.forced ? forcedMaximum : this.adaptiveRatio.step(rawDt * 1000, dt, !document.hidden && !this.paused)
@@ -829,6 +843,7 @@ export class TruckEngine {
     this.ambientLife.update(dt, this.world.vehicle.s, this.dayBlend, this.goldenBlend, this.nightBlend)
     this.trafficRenderer.update(snapshot.trafficSame, snapshot.trafficOncoming, this.quality.settings.trafficCount, dt, this.nightBlend > 0.35 || this.goldenBlend > 0.55 || this.wetness > 0.3, now, this.world.vehicle.s)
     this.cameraController.update(dt, snapshot, visualS)
+    if (preset === "cab-closeup") this.cameraController.camera.rotation.x -= 0.52
     updateVehicleWheels(this.playerTruck, snapshot.speed, dt, snapshot.steering)
     setVehicleLamps(this.playerTruck, {
       night: this.nightBlend > 0.35 || this.goldenBlend > 0.55,
@@ -927,7 +942,6 @@ export class TruckEngine {
     this.finishPass.uniforms.vignette.value = 0.16 + 0.1 * speedT
     this.finishPass.uniforms.grain.value = this.cameraController.reducedMotion ? 0.005 : 0.012
     this.finishPass.uniforms.seed.value = now * 61.7
-    this.renderer.info.reset()
     this.composer.render()
     this.updateStore(dt, snapshot, radioState)
   }
@@ -946,16 +960,16 @@ export class TruckEngine {
       const shoulder = Math.abs(snapshot.x) > 7.1 || snapshot.scraping
       if (shoulder) {
         this.emitParticles("tyreDustAccumulator", 13 + speed * 1.3, dt, () => {
-          const side = Math.random() < 0.5 ? -1 : 1
+          const side = sceneryRandom() < 0.5 ? -1 : 1
           this.particles.emit(
-            side * 1.05 + (Math.random() - 0.5) * 0.25,
+            side * 1.05 + (sceneryRandom() - 0.5) * 0.25,
             0.2,
-            2.75 + Math.random() * 1.25,
-            (Math.random() - 0.5) * 1.5,
-            0.7 + Math.random() * 1.2,
-            speed * (0.72 + Math.random() * 0.22),
+            2.75 + sceneryRandom() * 1.25,
+            (sceneryRandom() - 0.5) * 1.5,
+            0.7 + sceneryRandom() * 1.2,
+            speed * (0.72 + sceneryRandom() * 0.22),
             1.4,
-            7 + Math.random() * 5,
+            7 + sceneryRandom() * 5,
             18,
             0.4,
             0.32,
@@ -966,19 +980,19 @@ export class TruckEngine {
       }
       if (snapshot.brake > 0.6 && snapshot.speedKmh > 30) {
         this.emitParticles("brakeDustAccumulator", shoulder ? 28 : 10, dt, () => {
-          const side = Math.random() < 0.5 ? -1 : 1
-          this.particles.emit(side * 1.05, 0.2, -4.45 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8, 0.45 + Math.random() * 0.5, speed * 0.82, 0.7, 5 + Math.random() * 5, 14, 0.72, 0.7, 0.66, 0.2)
+          const side = sceneryRandom() < 0.5 ? -1 : 1
+          this.particles.emit(side * 1.05, 0.2, -4.45 + sceneryRandom() * 0.5, (sceneryRandom() - 0.5) * 0.8, 0.45 + sceneryRandom() * 0.5, speed * 0.82, 0.7, 5 + sceneryRandom() * 5, 14, 0.72, 0.7, 0.66, 0.2)
         })
       }
       if (snapshot.throttle > 0.6 && snapshot.acceleration > 0) {
         this.emitParticles("exhaustAccumulator", 15 + snapshot.throttle * 16, dt, () => {
-          this.particles.emit(-1.18 + (Math.random() - 0.5) * 0.12, 4.1, -3.55, (Math.random() - 0.5) * 0.35, 1.7 + Math.random(), speed * 0.82, 1.4, 5 + Math.random() * 4, 24, 0.12, 0.13, 0.14, 0.22)
+          this.particles.emit(-1.18 + (sceneryRandom() - 0.5) * 0.12, 4.1, -3.55, (sceneryRandom() - 0.5) * 0.35, 1.7 + sceneryRandom(), speed * 0.82, 1.4, 5 + sceneryRandom() * 4, 24, 0.12, 0.13, 0.14, 0.22)
         })
       }
       if (this.wetness > 0.3) {
         this.emitParticles("sprayAccumulator", this.wetness * (12 + speed * 1.2), dt, () => {
-          const side = Math.random() < 0.5 ? -1 : 1
-          this.particles.emit(side * 1.05, 0.14, 2.7 + Math.random() * 1.2, (Math.random() - 0.5) * 1.1, 0.5 + Math.random() * 0.7, speed * 0.92, 0.85, 6 + Math.random() * 6, 20, 0.76, 0.82, 0.88, 0.16)
+          const side = sceneryRandom() < 0.5 ? -1 : 1
+          this.particles.emit(side * 1.05, 0.14, 2.7 + sceneryRandom() * 1.2, (sceneryRandom() - 0.5) * 1.1, 0.5 + sceneryRandom() * 0.7, speed * 0.92, 0.85, 6 + sceneryRandom() * 6, 20, 0.76, 0.82, 0.88, 0.16)
         })
       }
     }
@@ -1140,6 +1154,14 @@ export class TruckEngine {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const engine = this
     window.__H90__ = {
+      step(frames = 1) {
+        engine.manual = true
+        for (let i = 0; i < frames; i++) engine.advance(1 / 60)
+      },
+      get metrics() {
+        const { render, memory } = engine.renderer.info
+        return { calls: render.calls, triangles: render.triangles, textures: memory.textures, ms: (engine.frameTimes.at(-1) ?? 0) * 1000 }
+      },
       get speed() {
         return engine.world.vehicle.v
       },

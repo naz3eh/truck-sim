@@ -1,3 +1,4 @@
+import { sceneryRandom } from "./preset"
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
 import { edgeDistance, terrainOffset } from "./terrainHeight"
@@ -24,9 +25,9 @@ function makeAsphaltFallbackTexture(): THREE.CanvasTexture {
     ctx.fillStyle = "#3d3f43"
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     for (let i = 0; i < 4500; i += 1) {
-      const shade = 48 + Math.floor(Math.random() * 35)
+      const shade = 48 + Math.floor(sceneryRandom() * 35)
       ctx.fillStyle = `rgba(${shade}, ${shade}, ${shade + 3}, 0.24)`
-      ctx.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, 1.4, 1.4)
+      ctx.fillRect(sceneryRandom() * canvas.width, sceneryRandom() * canvas.height, 1.4, 1.4)
     }
   }
   const texture = new THREE.CanvasTexture(canvas)
@@ -47,11 +48,11 @@ function makeTerrainFallbackTexture(): THREE.CanvasTexture {
     ctx.fillStyle = "#6b6046"
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     for (let i = 0; i < 3200; i += 1) {
-      const r = 78 + Math.floor(Math.random() * 55)
-      const g = 66 + Math.floor(Math.random() * 42)
-      const b = 42 + Math.floor(Math.random() * 25)
+      const r = 78 + Math.floor(sceneryRandom() * 55)
+      const g = 66 + Math.floor(sceneryRandom() * 42)
+      const b = 42 + Math.floor(sceneryRandom() * 25)
       ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.28)`
-      ctx.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, 2, 2)
+      ctx.fillRect(sceneryRandom() * canvas.width, sceneryRandom() * canvas.height, 2, 2)
     }
   }
   const texture = new THREE.CanvasTexture(canvas)
@@ -77,9 +78,9 @@ function makePaintTexture(): THREE.CanvasTexture {
     }
     ctx.fillStyle = "rgba(16, 15, 14, 0.2)"
     for (let i = 0; i < 18; i += 1) {
-      const x = canvas.width * (0.39 + Math.random() * 0.34)
-      const y = Math.random() * canvas.height
-      ctx.fillRect(x, y, 30 + Math.random() * 90, 10 + Math.random() * 34)
+      const x = canvas.width * (0.39 + sceneryRandom() * 0.34)
+      const y = sceneryRandom() * canvas.height
+      ctx.fillRect(x, y, 30 + sceneryRandom() * 90, 10 + sceneryRandom() * 34)
     }
     const paint = (x: number, color: string, width: number, dashed: boolean) => {
       const px = roadXToU(x) * canvas.width
