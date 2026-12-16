@@ -1,3 +1,4 @@
+import { route, lengthMetres } from "./routes"
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
 
@@ -134,8 +135,13 @@ export class EnvironmentFeatures {
       const s = firstFlyover + i * flySpacing
       const group = this.flyovers[i]
       this.placeRoadAligned(group, s, 0, 0)
-      group.visible = s > playerS - 120 && s < playerS + 1000
+      group.visible = this.hasFlyover(s) && s > playerS - 120 && s < playerS + 1000
     }
+  }
+
+  private hasFlyover(s: number) {
+    const end = lengthMetres(route)
+    return Math.abs(s-end/2)>170 && s < end-180
   }
 
   flyoverAmount(playerS: number, lateral: number): number {
@@ -144,7 +150,7 @@ export class EnvironmentFeatures {
     const shifted = playerS - 900
     const nearest = Math.round(shifted / spacing) * spacing + 900
     const distance = Math.abs(playerS - nearest)
-    if (distance > 11) return 0
+    if (!this.hasFlyover(nearest) || distance > 11) return 0
     return 1 - Math.max(0, distance - 7) / 4
   }
 }

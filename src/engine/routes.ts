@@ -1,7 +1,7 @@
 export const routes = [
-  { id: "mumbai-pune", name: "Mumbai to Pune", road: "Expressway", km: 94.5, rain: true, terrain: "ghats", soil: 0x38572a, script: "mr", scale: 12 },
-  { id: "delhi-jaipur", name: "Delhi to Jaipur", road: "NH 48", km: 280, rain: false, terrain: "ridge", soil: 0xc38b53, script: "hi", scale: 12 },
-  { id: "bengaluru-mysuru", name: "Bengaluru to Mysuru", road: "Expressway · NH 275", km: 119, rain: false, terrain: "fields", soil: 0xa34d2b, script: "kn", scale: 12 },
+  { id: "mumbai-pune", name: "Mumbai to Pune", road: "Expressway", km: 94.5, rain: true, terrain: "ghats", soil: 0x38572a, towns: [["मुंबई","Mumbai"],["खंडाळा","Khandala"],["लोणावळा","Lonavala"],["पुणे","Pune"]], script: "mr", scale: 12 },
+  { id: "delhi-jaipur", name: "Delhi to Jaipur", road: "NH 48", km: 280, rain: false, terrain: "ridge", soil: 0xc38b53, towns: [["दिल्ली","Delhi"],["गुरुग्राम","Gurugram"],["मानेसर","Manesar"],["नीमराना","Neemrana"],["बहरोड़","Behror"],["कोटपूतली","Kotputli"],["शाहपुरा","Shahpura"],["जयपुर","Jaipur"]], script: "hi", scale: 12 },
+  { id: "bengaluru-mysuru", name: "Bengaluru to Mysuru", road: "Expressway · NH 275", km: 119, rain: false, terrain: "fields", soil: 0xa34d2b, towns: [["ಬೆಂಗಳೂರು","Bengaluru"],["ಕೆಂಗೇರಿ","Kengeri"],["ಬಿಡದಿ","Bidadi"],["ರಾಮನಗರ","Ramanagara"],["ಚನ್ನಪಟ್ಟಣ","Channapatna"],["ಮದ್ದೂರು","Maddur"],["ಮಂಡ್ಯ","Mandya"],["ಶ್ರೀರಂಗಪಟ್ಟಣ","Srirangapatna"],["ಮೈಸೂರು","Mysuru"]], script: "kn", scale: 12 },
 ] as const
 export type Route = typeof routes[number]
 export function resolveRoute(id: string | null) {
@@ -32,3 +32,8 @@ export class Trip {
     return `I drove ${this.road.name} (${distanceLabel(this.road)}) in Highway 90s: https://highway90s.naz3eh.com/?route=${this.road.id}`
   }
 }
+
+export const destination = () => route.towns[route.towns.length-1]
+export const boardFont = () => route.script === "kn" ? "Route Kannada" : "Noto Sans Devanagari Variable"
+export const tunnels = [[3180,3360],[4010,4210]]
+export const insideTunnel = (s: number) => route.rain && tunnels.some(([start,end]) => s >= start && s <= end)

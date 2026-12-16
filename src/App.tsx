@@ -1,5 +1,5 @@
 import { choose, route, type Route } from "./engine/routes"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { FallbackNotice } from "@/components/FallbackNotice"
 import { Hud } from "@/components/Hud"
 import { PauseScreen } from "@/components/PauseScreen"
@@ -9,6 +9,8 @@ import { createTruckEngine, type TruckEngine } from "@/engine/engine"
 import type { RendererSupport } from "@/engine/fallback"
 import { RadioController } from "@/radio/radio"
 import { radioAnnouncement } from "@/radio/radioMachine"
+
+const Arrival = lazy(()=>import("./components/Arrival"))
 
 interface Services {
   engine: TruckEngine | null
@@ -34,6 +36,10 @@ function Session({ onPick }: Picker) {
     if (!canvasRef.current) return
     const radio = new RadioController()
     const result = createTruckEngine(canvasRef.current, radio)
+    if (location.hash === "#drive") {
+      history.replaceState(null,"",location.pathname+location.search)
+      result.engine?.startEngine(false)
+    }
     setServices({ engine: result.engine, radio, support: result.support })
     return () => {
       result.engine?.dispose()
@@ -59,6 +65,7 @@ function LoadedApp({ services, onPick }: Picker & { services: Services }) {
 
   if (!support.webgl2 || !engine) return <FallbackNotice />
   if (!engineState) return <FallbackNotice />
+  if (engine.trip.arrived) return <Suspense fallback={null}><Arrival trip={engine.trip}/></Suspense>
 
   return (
     <>

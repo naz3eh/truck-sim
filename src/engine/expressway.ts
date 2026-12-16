@@ -1,34 +1,34 @@
+import { portals } from "./landmarks"
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
 import { hash2, mulberry32 } from "@/sim/random"
 import { PaintedParts } from "./cabTrim"
 
-const directions = [
-  [["रोहतक", "Rohtak"], ["भिवानी", "Bhiwani 35"], ["टोल", "TOLL"]],
-  [["रोहतक", "Rohtak"], ["झज्जर", "Jhajjar"], ["निकास", "EXIT"]],
-  [["भिवानी", "Bhiwani"], ["हिसार", "Hisar"], ["सेवा", "SERVICE"]],
-  [["हिसार", "Hisar"], ["जींद", "Jind"], ["निकास", "EXIT"]],
-]
+import { route, lengthMetres, remaining, boardFont, destination } from "./routes"
 
-function paintBoard(canvas: HTMLCanvasElement, index: number) {
+function paintBoard(canvas: HTMLCanvasElement, s: number) {
+  const towns = route.towns
+  const progress = Math.min(1,s/lengthMetres(route))
+  const next = Math.min(towns.length-1, 1+Math.floor(progress*(towns.length-1)))
+  const directions = [towns[next-1], towns[next], destination()]
   canvas.width = 1024
   canvas.height = 192
   const ctx = canvas.getContext("2d")!
   ctx.textAlign = "center"
-  for (const [i, [hindi, english]] of directions[index % directions.length].entries()) {
-    const x = i * 402
-    const w = i === 2 ? 220 : 402
-    ctx.fillStyle = i === 2 ? "#174388" : "#006449"
+  for (const [i, [hindi, english]] of directions.entries()) {
+    const x = i * 340
+    const w = i === 2 ? 344 : 340
+    ctx.fillStyle = "#006449"
     ctx.fillRect(x,0,w,192)
     ctx.strokeStyle = ctx.fillStyle = "#fffdf1"
     ctx.lineWidth = 4
     ctx.strokeRect(x+5,5,w-10,182)
-    ctx.font = 'bold 60px "Noto Sans Devanagari", sans-serif'
-    ctx.fillText(hindi,x+w*.5,76)
+    ctx.font = `700 55px "${boardFont()}", sans-serif`
+    ctx.fillText(hindi,x+w*.5,72,w-22)
     ctx.font = "bold 49px sans-serif"
     ctx.fillText(english,x+w*.5,137,w-32)
     ctx.font = "bold 43px sans-serif"
-    ctx.fillText(["↑","↗","↑"][i],x+w*.5,175)
+    ctx.fillText(i===2 ? Math.ceil(remaining(route,s))+" km" : i ? "↑" : "←",x+w*.5,181)
   }
 }
 
@@ -85,6 +85,7 @@ function settlement(index: number) {
 }
 
 export function expressway(world: THREE.Group, road: RoadPath) {
+  portals(world,road)
   const gantry = new THREE.Group()
   const steel = new PaintedParts()
   for (const x of [-7.96,5.99]) {
@@ -110,32 +111,39 @@ export function expressway(world: THREE.Group, road: RoadPath) {
     object.rotation.set(0,Math.atan2(-r.tangentX,-r.tangentZ),r.banking)
   }
   let last = -Infinity
-  let index = 0
+  let index = -1
   // Leave room for each existing rest stop and its approach signs.
-  const location = (i: number) => {
+  const position = (i: number) => {
     const candidate = i === 0 ? 61 : 61 + 620*i + Math.round(hash2(i,48)*200-100)
     const section = Math.floor(candidate / 1200)
     const stop = section*1200 + 520 + hash2(section,77)*520
     if (Math.abs(candidate - stop) >= 175) return candidate
     return stop + (candidate < stop ? -175 : 175)
   }
+  const end = lengthMetres(route)
+  const markers = [end/2+46,end+12]
+  for (let i=0;position(i)<end;i++) {
+    const s = position(i)
+    if (markers.every(m=>Math.abs(m-s)>230)) markers.push(s)
+  }
+  markers.sort((a,b)=>a-b)
+  void document.fonts.load(`700 55px "${boardFont()}"`).then(()=>{index=-1})
   const update = (s: number) => {
-    let next = Math.max(0, Math.floor(s/620)-1)
-    while (location(next)<s-44) next++
+    const next = markers.findIndex(m=>m>s-20)
+    const gate = markers[next] ?? end+12
     if (index!==next) {
       index = next
       const replacement = settlement(index)
       houses.geometry.dispose()
       houses.geometry = replacement.geometry
       replacement.material.dispose()
-      paintBoard(canvas, index)
+      paintBoard(canvas, gate)
       map.needsUpdate = true
     }
-    const gate = location(index)
     place(gantry,gate,0)
     place(houses,gate + (index ? 17+hash2(index,27)*32 : 4), -24-hash2(index,22)*4)
     gantry.visible = gate-s < 350
-    houses.visible = gantry.visible && index%4 !== 2
+    houses.visible = gantry.visible && (gate >= end || (index%4 !== 2 && Math.abs(gate-end/2)>100))
     const start = Math.floor(s/3)*3-36
     if (start !== last) {
       for (let i=0;i<144;i++) {

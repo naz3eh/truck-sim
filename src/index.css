@@ -955,3 +955,4 @@
 .routes button:hover { border-color: white; }
 .routes span { font-size: 14px; color: #ffcf79; }
 .routes small { grid-column: 1 / -1; color: #cee0dc; }
+.start-menu textarea { width:100%; padding:12px; color:white; background:#111c; border:1px solid #fff6; border-radius:8px; margin-bottom:12px; }

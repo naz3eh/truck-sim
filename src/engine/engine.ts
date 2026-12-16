@@ -1,4 +1,4 @@
-import { route, Trip, remaining, lengthMetres } from "./routes"
+import { route, insideTunnel, Trip, remaining, lengthMetres } from "./routes"
 import { preset } from "./preset"
 import { hash2 } from "@/sim/random"
 import { sceneryRandom } from "./preset"
@@ -858,12 +858,13 @@ export class TruckEngine {
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 1.25)
     fog.density = ((0.001 * this.dayBlend + 0.0014 * this.goldenBlend + 0.008 * this.nightBlend) / fogTotal) * (1 + this.wetness * 1.6)
     this.scene.environmentIntensity = (1.0 * this.dayBlend + 0.45 * this.goldenBlend + 0.08 * this.nightBlend) / fogTotal
-    const underFlyover = this.environmentFeatures.flyoverAmount(visualS, snapshot.x)
+    const tunnel = insideTunnel(visualS)
+    const underFlyover = tunnel ? 1 : this.environmentFeatures.flyoverAmount(visualS, snapshot.x)
     const wasDim = this.flyoverDim
     this.flyoverDim += ((underFlyover > 0.05 ? 1 : 0) - this.flyoverDim) * Math.min(1, dt / (underFlyover > 0.05 ? 0.18 : 1.2))
     if (wasDim > 0.55 && underFlyover <= 0.05 && this.quality.settings.bloom) this.bloomPulse = 0.12
     this.bloomPulse = Math.max(0, this.bloomPulse - (dt / 1.2) * 0.12)
-    const exposureTarget = ((1.12 * this.dayBlend + 1.25 * this.goldenBlend + 1.55 * this.nightBlend) / fogTotal) * (1 - 0.12 * this.flyoverDim)
+    const exposureTarget = ((1.12 * this.dayBlend + 1.25 * this.goldenBlend + 1.55 * this.nightBlend) / fogTotal) * (1 - (tunnel ? .62 : .12) * this.flyoverDim)
     this.renderer.toneMappingExposure += (exposureTarget - this.renderer.toneMappingExposure) * Math.min(1, dt * 1.5)
     this.roadChunks.setWetness(this.wetness)
     this.roadChunks.update(this.world.vehicle.s)

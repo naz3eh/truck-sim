@@ -2,6 +2,12 @@ import { readFileSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
 
 interface DebugSnapshot {
+  routeId: string
+  remainingKm: number
+  routeProgress: number
+  arrived: boolean
+  elapsedTripSeconds: number
+  teleportToKm(km:number): void
   speedKmh: number
   distance: number
   lateralOffset: number
@@ -405,7 +411,13 @@ async function applyProductionPolicy(page: Page) {
   })
 }
 
-for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-closeup", "rain-cab", "rain-chase", "rain-gantry"]) {
+const cities = [
+  ["mumbai-pune","Mumbai to Pune","Pune"],
+  ["delhi-jaipur","Delhi to Jaipur","Jaipur"],
+  ["bengaluru-mysuru","Bengaluru to Mysuru","Mysuru"],
+]
+for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-closeup", "rain-cab", "rain-chase", "rain-gantry",
+  ...cities.flatMap(([id])=>["start","mid","arrive"].map(part=>`route-${part}&route=${id}`))]) {
   test(`scene budgets and console health for ${scene}`, async ({ page }) => {
     const errors: string[] = []
     await applyProductionPolicy(page)
@@ -420,6 +432,14 @@ for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-clos
       await page.goto(`/?quality=${quality}&scene=${scene}`)
       await page.waitForFunction(() => (window as unknown as { __H90__: SceneControls }).__H90__?.metrics?.calls > 0)
       await page.waitForLoadState("networkidle")
+      if (scene.startsWith("route-")) {
+        const state = await debug(page)
+        const id = scene.split("=")[1]
+        expect(state.routeId).toBe(id)
+        expect(state.routeProgress).toBeCloseTo(scene.startsWith("route-mid") ? .5 : scene.startsWith("route-start") ? 0 : 1,2)
+        expect(state.rainDropCount > 0).toBe(id==="mumbai-pune")
+        await expect(page.locator(".routes [aria-pressed=true]")).toContainText(cities.find(row=>row[0]===id)![1])
+      }
       if (scene.startsWith("rain-")) expect((await debug(page)).rainDropCount).toBeGreaterThan(20)
       const metrics = await page.evaluate(() => {
         const game = (window as unknown as { __H90__: SceneControls }).__H90__
@@ -433,3 +453,40 @@ for (const scene of ["noon-straight", "golden-dhaba", "night-traffic", "cab-clos
     }
   })
 }
+
+for (const [id,name,city] of cities) {
+  test(`pick ${name} and drive`, async ({page})=>{
+    await page.goto("/?quality=low")
+    await page.getByRole("button",{name:new RegExp(name)}).click()
+    await expect(page.getByRole("button",{name:new RegExp(name)})).toHaveAttribute("aria-pressed","true")
+    await page.getByText("Start without music").click()
+    await expect(page.locator(".trip-counter")).toContainText(city)
+    await expect(page.locator(".trip-counter")).toContainText("scaled 1:12")
+    expect((await debug(page)).routeId).toBe(id)
+  })
+}
+test("unknown route falls back and arrow keys switch the preselection",async ({page})=>{
+  await page.goto("/?route=unknown&quality=low")
+  await expect(page.locator(".routes [aria-pressed=true]")).toContainText("Mumbai")
+  await page.keyboard.press("ArrowRight")
+  await expect(page.locator(".routes [aria-pressed=true]")).toContainText("Delhi")
+  await page.keyboard.press("Space")
+  await expect(page.locator(".trip-counter")).toContainText("Jaipur")
+})
+test("arrival freezes time, copies the route and allows a new drive",async ({page,context})=>{
+  await context.grantPermissions(["clipboard-read","clipboard-write"])
+  await page.goto("/?scene=route-arrive&quality=low&route=mumbai-pune")
+  await page.getByText("Start without music").click()
+  await page.evaluate(()=> (window as unknown as {__H90__:DebugSnapshot}).__H90__.teleportToKm(7.876))
+  await expect(page.getByTestId("arrival")).toBeVisible()
+  const state=await debug(page)
+  expect(state.arrived).toBe(true)
+  expect(state.remainingKm).toBe(0)
+  await page.keyboard.press("p")
+  await page.getByRole("button",{name:"Copy"}).click()
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe("I drove Mumbai to Pune (94.5 km) in Highway 90s: https://highway90s.naz3eh.com/?route=mumbai-pune")
+  expect((await debug(page)).elapsedTripSeconds).toBe(state.elapsedTripSeconds)
+  await page.getByText("Drive again").click()
+  await expect(page.locator(".trip-counter")).toContainText("Pune")
+  expect((await debug(page)).distance).toBeLessThan(10)
+})

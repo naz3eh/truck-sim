@@ -1,7 +1,8 @@
+import { route } from "./routes"
 import { sceneryRandom } from "./preset"
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
-import { edgeDistance, terrainOffset } from "./terrainHeight"
+import { edgeDistance, ridgeHeight, terrainOffset } from "./terrainHeight"
 
 const CHUNK_COUNT = 7
 const CHUNK_LENGTH = 192
@@ -161,7 +162,7 @@ const TERRAIN_VERTEX_MAIN = /* glsl */ `
   vTerrainEdge = edge;
 `
 
-const TERRAIN_FRAGMENT_PARS = /* glsl */ `
+const terrainFragment = () => /* glsl */ `
   uniform sampler2D uGrassDiff;
   varying float roadMetres;
   uniform sampler2D uSoil;
@@ -243,6 +244,8 @@ const TERRAIN_FRAGMENT_PARS = /* glsl */ `
     vec3 dust = mix(uStraw, terrainSample(uMudDiff, world), uTexReady);
     col = mix(dust, col, smoothstep(2., 3., e));
     float woods = smoothstep(200., 310., vTerrainViewZ) * smoothstep(0.45, 0.68, terrainNoise(world / 120.));
+    ${route.terrain === "fields" ? "col = mix(col,plot*(.83+.17*sin(world.x*5.)),smoothstep(4.,11.,e)*inside);" : ""}
+    ${route.terrain === "ridge" ? "col = mix(col,vec3(.41,.17,.075)*detail,smoothstep(5000.,22000.,abs(world.y))*.68);" : ""}
     return mix(col, uCanopy * (0.6 + terrainNoise(world / 8.)), woods);
   }
 `
@@ -316,7 +319,7 @@ export class RoadChunks {
           vTerrainNormal = objectNormal;
           vTerrainViewZ = - mvPosition.z;
         `)
-      shader.fragmentShader = TERRAIN_FRAGMENT_PARS + shader.fragmentShader
+      shader.fragmentShader = terrainFragment() + shader.fragmentShader
         .replace("#include <lights_fragment_end>", /* glsl */ `
           #include <lights_fragment_end>
           reflectedLight.directSpecular *= 0.58;
@@ -349,10 +352,10 @@ export class RoadChunks {
       const uniforms = shader.uniforms as Record<string, THREE.IUniform>
       uniforms.uGrassDiff = { value: null }
       uniforms.uSoil = { value: null }
-      uniforms.uDeep = { value: new THREE.Color(0x2f5d1c) }
-      uniforms.uFresh = { value: new THREE.Color(0x7aa32b) }
+      uniforms.uDeep = { value: new THREE.Color(route.script==="hi" ? 0xb97942 : route.script==="kn" ? 0x609128 : 0x2f5d1c) }
+      uniforms.uFresh = { value: new THREE.Color(route.script==="hi" ? 0xe8c27b : route.script==="kn" ? 0xade33b : 0x7aa32b) }
       uniforms.uStraw = { value: new THREE.Color(0xb3a24f) }
-      uniforms.uCanopy = { value: new THREE.Color(0x2c4a22) }
+      uniforms.uCanopy = { value: new THREE.Color(route.script==="hi" ? route.soil : 0x2c4a22) }
       uniforms.uMudDiff = { value: null }
       uniforms.uDryDiff = { value: null }
       uniforms.uMudNormal = { value: null }
@@ -540,7 +543,7 @@ export class RoadChunks {
         positions.setXYZ(
           vertex,
           sample.x + normalX * lateral - origin.x,
-          sample.y + bankingLift + terrainOffset(s, lateral) + this.riverDepth(s, lateral) - origin.y
+          sample.y + bankingLift + terrainOffset(s, lateral) + ridgeHeight(s,lateral) + this.riverDepth(s, lateral) - origin.y
             + (edgeDistance(lateral) > 0 && edgeDistance(lateral) < 0.34 ? 0.25 : 0),
           sample.z + normalZ * lateral - origin.z
         )

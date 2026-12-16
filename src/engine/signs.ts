@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { SERVICE_TEXTS, SIGN_DESTINATIONS } from "./content"
+import { route, remaining, boardFont, destination } from "./routes"
 import type { RoadPath } from "@/sim/road"
 import { speedLimitForIndex, speedLimitSignPosition } from "@/sim/speedLimits"
 
@@ -118,58 +118,43 @@ export class SignPool {
       this.speedLimitSigns.push(record)
       this.placeSpeedLimitSign(record)
     }
-    void Promise.all([
+    requestAnimationFrame(() => requestAnimationFrame(() => void Promise.all([
       document.fonts.load('700 64px "Geist Variable"'),
-      document.fonts.load('700 64px "Noto Sans Devanagari Variable"'),
+      document.fonts.load(`700 64px "${boardFont()}"`),
     ]).then(() => {
       this.fontsReady = true
       for (const sign of this.signs) this.draw(sign)
-    })
+    })))
   }
 
   private draw(sign: SignRecord): void {
     const ctx = sign.canvas.getContext("2d")
     if (!ctx) return
-    const destination = SIGN_DESTINATIONS[sign.slot % SIGN_DESTINATIONS.length]
-    const routeKm = sign.s / 1000
-    const remaining = Math.max(1, Math.ceil(destination.total - (routeKm % destination.total)))
+    const km = Math.ceil(remaining(route,sign.s))
     ctx.clearRect(0, 0, 1024, 512)
-    const service = sign.slot % 4 === 3
-    ctx.fillStyle = service ? "#174f8a" : "#075c38"
+    ctx.fillStyle = "#075c38"
     drawRoundedRect(ctx, 8, 8, 1008, 496, 28)
     ctx.fill()
     ctx.lineWidth = 12
     ctx.strokeStyle = "rgba(255,255,255,0.92)"
     ctx.stroke()
-    if (service) {
-      ctx.fillStyle = "#ffffff"
-      ctx.font = '700 106px "Geist Variable", sans-serif'
-      ctx.textAlign = "center"
-      ctx.fillText(SERVICE_TEXTS[sign.slot % SERVICE_TEXTS.length], 512, 205)
-      ctx.font = '700 78px "Geist Variable", sans-serif'
-      ctx.fillText("2 km", 512, 330)
-      ctx.font = '700 42px "Geist Variable", sans-serif'
-      ctx.fillText("NEXT LEFT", 512, 420)
-      sign.texture.needsUpdate = true
-      return
-    }
     ctx.fillStyle = "#f7f7ed"
     drawRoundedRect(ctx, 42, 42, 172, 132, 20)
     ctx.fill()
     ctx.fillStyle = "#075c38"
     ctx.font = '700 58px "Geist Variable", sans-serif'
     ctx.textAlign = "center"
-    ctx.fillText("NH", 128, 102)
-    ctx.fillText("48", 128, 158)
+    ctx.fillText(route.rain ? "EXP" : "NH", 128, 102)
+    ctx.fillText(route.rain ? "WAY" : route.script === "hi" ? "48" : "275", 128, 158)
     ctx.textAlign = "left"
     ctx.fillStyle = "#ffffff"
-    ctx.font = '700 86px "Noto Sans Devanagari Variable", sans-serif'
-    ctx.fillText(destination.hindi, 260, 145)
+    ctx.font = `700 86px "${boardFont()}", sans-serif`
+    ctx.fillText(destination()[0], 260, 145,410)
     ctx.font = '700 74px "Geist Variable", sans-serif'
-    ctx.fillText(destination.english, 260, 255)
+    ctx.fillText(destination()[1].toUpperCase(), 260, 255,410)
     ctx.font = '700 104px "Geist Variable", sans-serif'
     ctx.textAlign = "right"
-    ctx.fillText(`${remaining}`, 928, 258)
+    ctx.fillText(`${km}`, 928, 258)
     ctx.font = '700 42px "Geist Variable", sans-serif'
     ctx.fillText("km", 970, 318)
     ctx.textAlign = "left"

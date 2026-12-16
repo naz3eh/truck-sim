@@ -1,3 +1,5 @@
+import { route } from "./routes"
+
 const ASPHALT_LEFT = -7.75
 const ASPHALT_RIGHT = 18.75
 
@@ -47,5 +49,16 @@ export function terrainOffset(s: number, lateral: number): number {
   height += (valueNoise(s * 0.025, lateral * 0.05) - 0.5) * 0.7 * nearFade
   const side = lateral < ASPHALT_LEFT ? 18 : 12
   height += side * smoothstep(60, 320, e) * (0.5 + 0.5 * fbm(s * 0.0035, lateral * 0.004))
+  if (route.terrain === "fields") return height*.48
   return height
+}
+
+// Beyond the verge the road mesh rises into the distant skyline.
+export function ridgeHeight(s:number, lateral:number) {
+  const e = edgeDistance(lateral)
+  const ghats = route.terrain === "ghats"
+  const stage = ghats ? smoothstep(1250,2600,s)*(1-smoothstep(5300,7200,s)) : smoothstep(1800,5400,s)*(1-smoothstep(14300,19700,s))
+  const rock = fbm(s*.009,lateral*.017)
+  if(route.terrain==="fields") return 0
+  return stage * (ghats ? smoothstep(9,66,e)*(24+rock*84) : smoothstep(35,148,e)*(14+rock*65))
 }

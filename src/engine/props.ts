@@ -1,3 +1,4 @@
+import { route, remaining, destination } from "./routes"
 import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { hash2 } from "@/sim/random"
@@ -858,11 +859,11 @@ export class RoadsideProps {
     ctx.fillStyle = "#1d2428"
     ctx.font = "700 28px sans-serif"
     ctx.textAlign = "center"
-    ctx.fillText("NH 48", 64, 27)
+    ctx.fillText(route.rain ? "EXP" : route.script==="hi" ? "NH 48" : "NH 275", 64, 27,118)
     ctx.font = "900 29px sans-serif"
-    ctx.fillText("MUMBAI", 64, 64, 118)
+    ctx.fillText(destination()[1].toUpperCase(), 64, 64, 118)
     ctx.font = "900 58px sans-serif"
-    ctx.fillText(String(212 - Math.floor(s / 1000) % 212), 64, 118)
+    ctx.fillText(String(Math.ceil(remaining(route,s))), 64, 118)
     milestone.texture.needsUpdate = true
   }
 

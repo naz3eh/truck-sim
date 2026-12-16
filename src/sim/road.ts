@@ -1,3 +1,5 @@
+import { route } from "../engine/routes"
+
 export interface RoadSample {
   x: number
   y: number
@@ -53,14 +55,17 @@ function waveSecondDerivative(waves: Wave[], s: number): number {
   return total
 }
 
+const turn = () => route.terrain === "ridge" ? .24 : route.rain ? 1 : .72
+const rise = () => route.terrain === "ridge" ? .23 : route.rain ? .32 : .65
+
 export class RoadPath {
   sample(s: number): RoadSample {
-    const lateral = waveValue(LATERAL_WAVES, s)
-    const elevation = waveValue(ELEVATION_WAVES, s)
-    const dx = waveDerivative(LATERAL_WAVES, s)
-    const dy = waveDerivative(ELEVATION_WAVES, s)
+    const lateral = turn() * waveValue(LATERAL_WAVES, s)
+    const elevation = rise() * waveValue(ELEVATION_WAVES, s) + (route.rain ? 46 * (1+Math.tanh((s-3900)/1600)) : 0)
+    const dx = turn() * waveDerivative(LATERAL_WAVES, s)
+    const dy = this.gradeAt(s)
     const invLen = 1 / Math.hypot(dx, dy, 1)
-    const curvature = waveSecondDerivative(LATERAL_WAVES, s)
+    const curvature = turn() * waveSecondDerivative(LATERAL_WAVES, s)
     return {
       x: lateral,
       y: elevation,
@@ -75,11 +80,11 @@ export class RoadPath {
   }
 
   curvatureAt(s: number): number {
-    return waveSecondDerivative(LATERAL_WAVES, s)
+    return turn() * waveSecondDerivative(LATERAL_WAVES, s)
   }
 
   gradeAt(s: number): number {
-    return waveDerivative(ELEVATION_WAVES, s)
+    return rise() * waveDerivative(ELEVATION_WAVES, s) + (route.rain ? 46/1600 / Math.cosh((s-3900)/1600)**2 : 0)
   }
 }
 
