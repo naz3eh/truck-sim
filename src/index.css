@@ -936,3 +936,22 @@
   background: #e54834;
   box-shadow: 0 0 8px rgb(229 72 52 / 55%);
 }
+
+@font-face {
+  font-family: "Route Kannada";
+  src: url("/fonts/kannada.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+.start-menu-backdrop { overflow: auto; align-items: safe center; }
+.start-menu h1 { font-size: clamp(3rem, 10vh, 5rem); }
+.routes { display: grid; gap: 6px; margin: 18px 0; width: min(100%, 23rem); }
+.routes button {
+  display: grid; grid-template-columns: 1fr auto; gap: 3px 8px;
+  padding: 10px 14px; text-align: left; border: 1px solid #ffffff42;
+  background: #10181bd9; color: #fff8e7; border-radius: 8px; cursor: pointer;
+}
+.routes button[aria-pressed=true] { background: #07503f; border-color: #ffcf79; box-shadow: inset 4px 0 #ffcf79; }
+.routes button:hover { border-color: white; }
+.routes span { font-size: 14px; color: #ffcf79; }
+.routes small { grid-column: 1 / -1; color: #cee0dc; }

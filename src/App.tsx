@@ -1,3 +1,4 @@
+import { choose, route, type Route } from "./engine/routes"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { FallbackNotice } from "@/components/FallbackNotice"
 import { Hud } from "@/components/Hud"
@@ -16,6 +17,16 @@ interface Services {
 }
 
 export function App() {
+  const [selected, select] = useState(route)
+  return <Session key={selected.id} onPick={next => {
+    choose(next)
+    select(next)
+  }} />
+}
+
+type Picker = { onPick: (next: Route) => void }
+
+function Session({ onPick }: Picker) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [services, setServices] = useState<Services | null>(null)
 
@@ -33,12 +44,12 @@ export function App() {
   return (
     <main className="app-shell">
       <canvas ref={canvasRef} className="game-canvas" aria-label="Driver's view of an Indian highway" role="img" />
-      {services ? <LoadedApp services={services} /> : null}
+      {services ? <LoadedApp onPick={onPick} services={services} /> : null}
     </main>
   )
 }
 
-function LoadedApp({ services }: { services: Services }) {
+function LoadedApp({ services, onPick }: Picker & { services: Services }) {
   const { engine, radio, support } = services
   const radioState = useSyncExternalStore(radio.store.subscribe, radio.store.getSnapshot)
   const engineState = useSyncExternalStore(
@@ -52,7 +63,7 @@ function LoadedApp({ services }: { services: Services }) {
   return (
     <>
         {!engineState.started ? (
-          <StartPanel onStart={() => engine.startEngine(true)} onStartWithoutRadio={() => engine.startEngine(false)} />
+          <StartPanel onPick={onPick} onStart={() => engine.startEngine(true)} onStartWithoutRadio={() => engine.startEngine(false)} />
         ) : null}
         {engineState.started ? <Hud engine={engine} state={engineState} /> : null}
         <RadioCard radio={radio} state={radioState} />

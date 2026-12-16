@@ -1,3 +1,4 @@
+import { route, Trip, remaining, lengthMetres } from "./routes"
 import { preset } from "./preset"
 import { hash2 } from "@/sim/random"
 import { sceneryRandom } from "./preset"
@@ -184,6 +185,7 @@ export class TruckEngine {
   private sprayAccumulator = 0
   private disposed = false
   private engineRunning = false
+  readonly trip = new Trip(route)
   private paused = false
   private autoPaused = false
   private highBeam = false
@@ -215,7 +217,7 @@ export class TruckEngine {
       Object.assign(this.world.traffic.sameDirection[0], { kind: "slowTruck", active: true, x: -3.5, lane: 0, targetLane: 0, s: 18, length: 10 })
       this.latestSnapshot = this.world.snapshot(this.input)
     }
-    if ((!preset && captureParams.get("rain") !== "0") || preset?.startsWith("rain-")) {
+    if (captureParams.get("rain") !== "0" && ((!preset || preset.startsWith("route-")) ? route.rain : preset.startsWith("rain-"))) {
       this.input.rainOn = this.input.wipersOn = true
       this.wetness = 1
       for (let i = 0; i < 423; i++) {
@@ -227,7 +229,8 @@ export class TruckEngine {
       Object.assign(traffic.oncoming[1], { s: 30, active: true, kind: "car" })
       this.latestSnapshot = this.world.snapshot(this.input)
     }
-    const captureStart = preset === "rain-gantry" ? 31 : preset === "golden-dhaba" ? 473 + hash2(0, 77) * 520 : captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
+    const length = lengthMetres(route)
+    const captureStart = preset === "route-mid" ? length / 2 : preset === "route-arrive" ? length - 18 : preset === "route-start" ? 0 : preset === "rain-gantry" ? 31 : preset === "golden-dhaba" ? 473 + hash2(0, 77) * 520 : captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
     const captureSpeed = captureMode ? Number(captureParams.get("captureSpeed") ?? "0") : 0
     const requestedTime = preset === "golden-dhaba" ? "golden" : preset === "night-traffic" ? "night" : captureParams.get("time")
     if (requestedTime === "day" || requestedTime === "golden" || requestedTime === "night") {
@@ -481,7 +484,7 @@ export class TruckEngine {
   }
 
   setPaused(paused: boolean, automatic = false): void {
-    if (!this.engineRunning || this.paused === paused) return
+    if ((!paused && this.trip.arrived) || !this.engineRunning || this.paused === paused) return
     this.paused = paused
     this.autoPaused = automatic && paused
     if (paused) {
@@ -553,7 +556,7 @@ export class TruckEngine {
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat && !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyA", "KeyD", "KeyS", "Space", "KeyH"].includes(event.code)) return
     this.inputActivity()
-    if (!this.engineRunning) return
+    if (!this.engineRunning || this.trip.arrived) return
     if (this.paused) {
       this.setPaused(false)
       event.preventDefault()
@@ -802,6 +805,11 @@ export class TruckEngine {
         this.latestSnapshot = this.world.step(FIXED_STEP, this.input)
         stroke ||= this.latestSnapshot.wiperThump
         this.currentS = this.world.vehicle.s
+        if (this.engineRunning && this.trip.advance(this.currentS, FIXED_STEP)) {
+          this.setPaused(true)
+          this.accumulator = 0
+          break
+        }
         this.input.shiftUp = false
         this.input.shiftDown = false
         this.accumulator -= FIXED_STEP
@@ -1182,6 +1190,11 @@ export class TruckEngine {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const engine = this
     window.__H90__ = {
+      get routeId() { return route.id },
+      get routeProgress() { return Math.min(1, engine.world.vehicle.s / lengthMetres(route)) },
+      get remainingKm() { return remaining(route, engine.world.vehicle.s) },
+      get arrived() { return engine.trip.arrived },
+      get elapsedTripSeconds() { return engine.trip.seconds },
       step(frames = 1) {
         engine.manual = true
         for (let i = 0; i < frames; i++) engine.advance(1 / 60)
