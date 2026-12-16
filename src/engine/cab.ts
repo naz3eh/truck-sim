@@ -156,6 +156,7 @@ export class CabInterior {
   readonly mirrorLeft: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   readonly mirrorRight: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   readonly wheelGroup = new THREE.Group()
+  updateHands?: () => void
   private readonly garlandMesh: THREE.InstancedMesh
   private readonly nimbuGroup = new THREE.Group()
   private readonly reelLeft: THREE.Mesh
@@ -371,6 +372,7 @@ export class CabInterior {
     this.deckDisplay.update(dt, deckState)
     const jitter = reducedMotion ? 0 : Math.sin(snapshot.time * 81) * Math.min(0.01, snapshot.speedKmh / 100 * 0.008)
     this.wheelGroup.rotation.z = -snapshot.steeringVisual * (Math.PI / 180) + jitter
+    this.updateHands?.()
     if (deckState.playing) {
       this.reelLeft.rotation.z += dt * 3.8
       this.reelRight.rotation.z += dt * 3.2

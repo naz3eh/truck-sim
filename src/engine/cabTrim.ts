@@ -1,3 +1,4 @@
+import { driverHands } from "./driver"
 import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 
@@ -60,4 +61,5 @@ export function decorateCab(group: THREE.Group, wheel: THREE.Group) {
     cover.add(new THREE.TorusGeometry(.25,.0205,8,3,.095).rotateZ(a),i%8===0 ? cream : i%4===0 ? gold : 0x702127,0,0,0)
   }
   wheel.add(cover.mesh())
+  return driverHands(wheel)
 }

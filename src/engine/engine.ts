@@ -378,7 +378,7 @@ export class TruckEngine {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       void import("./monsoon").then(({ installMonsoon, decorateCab }) => {
         if (this.disposed) return
-        decorateCab(this.cab.group, this.cab.wheelGroup)
+        this.cab.updateHands = decorateCab(this.cab.group, this.cab.wheelGroup)
         this.monsoon = installMonsoon(this.roadChunks, this.worldGroup, this.world.road)
       })
     }))
