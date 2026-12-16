@@ -1,4 +1,4 @@
-import { route, remaining, destination } from "./routes"
+import { route, lengthMetres, remaining, destination } from "./routes"
 import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { hash2 } from "@/sim/random"
@@ -879,7 +879,7 @@ export class RoadsideProps {
         this.drawMilestone(i, s)
       }
       const pose = poseOnRoad(this.road, s, lateral)
-      milestone.group.visible = s > this.playerS - 60 && s < this.playerS + 360
+      milestone.group.visible = s <= lengthMetres(route) && s > this.playerS - 60 && s < this.playerS + 360
       milestone.group.position.set(pose.x, pose.y + terrainOffset(s, lateral), pose.z)
       milestone.group.rotation.y = pose.yaw + (right ? -0.35 : 0.25)
     }

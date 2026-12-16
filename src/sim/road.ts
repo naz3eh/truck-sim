@@ -55,13 +55,13 @@ function waveSecondDerivative(waves: Wave[], s: number): number {
   return total
 }
 
-const turn = () => route.terrain === "ridge" ? .24 : route.rain ? 1 : .72
-const rise = () => route.terrain === "ridge" ? .23 : route.rain ? .32 : .65
+const turn = () => route.terrain === "ridge" ? .24 : route.terrain === "ghats" ? 1 : .72
+const rise = () => route.terrain === "ridge" ? .23 : route.terrain === "ghats" ? .32 : .65
 
 export class RoadPath {
   sample(s: number): RoadSample {
     const lateral = turn() * waveValue(LATERAL_WAVES, s)
-    const elevation = rise() * waveValue(ELEVATION_WAVES, s) + (route.rain ? 46 * (1+Math.tanh((s-3900)/1600)) : 0)
+    const elevation = rise() * waveValue(ELEVATION_WAVES, s) + (route.terrain === "ghats" ? 46 * (1+Math.tanh((s-3900)/1600)) : 0)
     const dx = turn() * waveDerivative(LATERAL_WAVES, s)
     const dy = this.gradeAt(s)
     const invLen = 1 / Math.hypot(dx, dy, 1)
@@ -84,7 +84,7 @@ export class RoadPath {
   }
 
   gradeAt(s: number): number {
-    return rise() * waveDerivative(ELEVATION_WAVES, s) + (route.rain ? 46/1600 / Math.cosh((s-3900)/1600)**2 : 0)
+    return rise() * waveDerivative(ELEVATION_WAVES, s) + (route.terrain === "ghats" ? 46/1600 / Math.cosh((s-3900)/1600)**2 : 0)
   }
 }
 

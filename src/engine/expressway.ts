@@ -1,21 +1,34 @@
-import { portals } from "./landmarks"
+import { portals, verge } from "./landmarks"
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
 import { hash2, mulberry32 } from "@/sim/random"
 import { PaintedParts } from "./cabTrim"
 
-import { route, lengthMetres, remaining, boardFont, destination } from "./routes"
+import { route, tunnels, lengthMetres, remaining, boardFont, destination } from "./routes"
 
 function paintBoard(canvas: HTMLCanvasElement, s: number) {
   const towns = route.towns
   const progress = Math.min(1,s/lengthMetres(route))
-  const next = Math.min(towns.length-1, 1+Math.floor(progress*(towns.length-1)))
-  const directions = [towns[next-1], towns[next], destination()]
+  const next = Math.min(towns.length-2, 1+Math.floor(progress*(towns.length-2)))
+  const directions = progress >= .94 ? [destination()] : [towns[next-1], towns[next], destination()]
   canvas.width = 1024
   canvas.height = 192
   const ctx = canvas.getContext("2d")!
   ctx.textAlign = "center"
-  for (const [i, [hindi, english]] of directions.entries()) {
+  for (const [i, [local, english]] of directions.entries()) {
+    if (directions.length===1) {
+      ctx.fillStyle="#006449"
+      ctx.fillRect(0,0,1024,192)
+      ctx.strokeStyle=ctx.fillStyle="#fffdf1"
+      ctx.lineWidth=6
+      ctx.strokeRect(6,6,1012,180)
+      ctx.font=`700 75px "${boardFont()}", sans-serif`
+      ctx.fillText(local,380,88,660)
+      ctx.font="bold 74px sans-serif"
+      ctx.fillText(english,380,166,660)
+      ctx.fillText(Math.ceil(remaining(route,s))+" km",834,125,315)
+      return
+    }
     const x = i * 340
     const w = i === 2 ? 344 : 340
     ctx.fillStyle = "#006449"
@@ -24,7 +37,7 @@ function paintBoard(canvas: HTMLCanvasElement, s: number) {
     ctx.lineWidth = 4
     ctx.strokeRect(x+5,5,w-10,182)
     ctx.font = `700 55px "${boardFont()}", sans-serif`
-    ctx.fillText(hindi,x+w*.5,72,w-22)
+    ctx.fillText(local,x+w*.5,72,w-22)
     ctx.font = "bold 49px sans-serif"
     ctx.fillText(english,x+w*.5,137,w-32)
     ctx.font = "bold 43px sans-serif"
@@ -47,7 +60,7 @@ function boards() {
 function settlement(index: number) {
   const row = new PaintedParts()
   const random = mulberry32(index + 9048)
-  const walls = [0xd89771,0x72b9ad,0xe3af62,0xcd8b93,0x849bbd,0xeabf93]
+  const walls = route.script==="hi" ? [0xe1ad75,0xce8155,0xcd9984] : route.script==="kn" ? [0x71b7a2,0xd6b27a,0xb1a8cf] : [0xd89771,0x72b9ad,0xe3af62,0xcd8b93,0x849bbd,0xeabf93]
   const trim = [0x953a32,0x38625c,0x634447,0x985921]
   let z = 0
   const count = 3 + Math.floor(random()*3)
@@ -85,6 +98,7 @@ function settlement(index: number) {
 }
 
 export function expressway(world: THREE.Group, road: RoadPath) {
+  const updateVerge = verge(world,road)
   portals(world,road)
   const gantry = new THREE.Group()
   const steel = new PaintedParts()
@@ -121,16 +135,18 @@ export function expressway(world: THREE.Group, road: RoadPath) {
     return stop + (candidate < stop ? -175 : 175)
   }
   const end = lengthMetres(route)
-  const markers = [end/2+46,end+12]
+  const markers = [end/2+42,end]
   for (let i=0;position(i)<end;i++) {
     const s = position(i)
+    if (route.rain && tunnels.some(([a,b])=>s>a-24 && s<b+40)) continue
     if (markers.every(m=>Math.abs(m-s)>230)) markers.push(s)
   }
   markers.sort((a,b)=>a-b)
   void document.fonts.load(`700 55px "${boardFont()}"`).then(()=>{index=-1})
   const update = (s: number) => {
+    updateVerge(s)
     const next = markers.findIndex(m=>m>s-20)
-    const gate = markers[next] ?? end+12
+    const gate = markers[next] ?? end
     if (index!==next) {
       index = next
       const replacement = settlement(index)

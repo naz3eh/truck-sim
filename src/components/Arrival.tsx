@@ -22,8 +22,8 @@ export default function Arrival({ trip }: { trip: Trip }) {
     url.searchParams.set("route",r.id)
     if (replay) url.hash = "drive"
     else url.hash = ""
-    location.replace(url.href)
-    if (location.href === url.href) location.reload()
+    history.replaceState(null,"",url)
+    location.reload()
   }
   return <div className="panel-backdrop start-menu-backdrop" data-testid="arrival">
     <section className="start-menu">

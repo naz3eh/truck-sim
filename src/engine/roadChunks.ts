@@ -221,6 +221,7 @@ const terrainFragment = () => /* glsl */ `
       float stripe = step(1., mod(roadMetres, 2.));
       return vec3(mix(.009, .34, mix(stripe, .5, smoothstep(45., 140., vTerrainViewZ))));
     }
+    ${route.rain ? "if(vTerrainNormal.y<.83) return mix(vec3(.07,.06,.05),vec3(.045,.13,.018),terrainFbm(world*.18))*(.75+.25*terrainNoise(world));" : ""}
     float moisture = smoothstep(0.22, 0.78, terrainFbm(world / 255.0));
     vec3 grass = mix(uDeep, uFresh, moisture) * vec3(0.51, 0.56, 0.31);
     if ( uTerrainDetail < 0.5 ) {

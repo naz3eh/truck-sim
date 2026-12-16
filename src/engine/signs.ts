@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { route, remaining, boardFont, destination } from "./routes"
+import { route, lengthMetres, remaining, boardFont, destination } from "./routes"
 import type { RoadPath } from "@/sim/road"
 import { speedLimitForIndex, speedLimitSignPosition } from "@/sim/speedLimits"
 
@@ -149,7 +149,7 @@ export class SignPool {
     ctx.textAlign = "left"
     ctx.fillStyle = "#ffffff"
     ctx.font = `700 86px "${boardFont()}", sans-serif`
-    ctx.fillText(destination()[0], 260, 145,410)
+    if (this.fontsReady || route.script !== "kn") ctx.fillText(destination()[0], 260, 145,410)
     ctx.font = '700 74px "Geist Variable", sans-serif'
     ctx.fillText(destination()[1].toUpperCase(), 260, 255,410)
     ctx.font = '700 104px "Geist Variable", sans-serif'
@@ -256,7 +256,7 @@ export class SignPool {
     }
     for (const sign of this.signs) {
       while (sign.s < playerS - 90) this.place(sign, sign.s + 5000)
-      sign.group.visible = sign.s > playerS - 120 && sign.s < playerS + 560
+      sign.group.visible = sign.s < lengthMetres(route) && sign.s > playerS - 120 && sign.s < playerS + 560
       const distance = sign.s - playerS
       let intensity = 0.05
       if (headlightsOn && distance > 0 && distance < 90) {
@@ -264,9 +264,6 @@ export class SignPool {
       }
       sign.board.material.emissiveIntensity += (intensity - sign.board.material.emissiveIntensity) * 0.18
     }
-    if (this.fontsReady) {
-      this.fontsReady = false
-      for (const sign of this.signs) this.draw(sign)
-    }
+
   }
 }

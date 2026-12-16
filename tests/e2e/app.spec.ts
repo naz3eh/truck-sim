@@ -490,3 +490,20 @@ test("arrival freezes time, copies the route and allows a new drive",async ({pag
   await expect(page.locator(".trip-counter")).toContainText("Pune")
   expect((await debug(page)).distance).toBeLessThan(10)
 })
+
+test("an offline clipboard leaves the share line selected and the picker resets the drive", async ({page}) => {
+  await page.addInitScript(()=>Object.defineProperty(navigator,"clipboard",{value:undefined}))
+  await page.goto("/?scene=route-arrive&route=bengaluru-mysuru&quality=low")
+  await page.getByText("Start without music").click()
+  await page.evaluate(()=> (window as unknown as {__H90__:DebugSnapshot}).__H90__.advance(32))
+  await page.getByRole("button",{name:"Copy"}).click()
+  const field=page.getByLabel("Share your drive")
+  await expect(field).toBeFocused()
+  expect(await field.evaluate(el=>{
+    const text=el as HTMLTextAreaElement
+    return text.selectionStart===0 && text.selectionEnd===text.value.length
+  })).toBe(true)
+  await page.getByText("Pick another route").click()
+  await expect(page.getByTestId("start-panel")).toBeVisible()
+  expect((await debug(page)).routeProgress).toBe(0)
+})

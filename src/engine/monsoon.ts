@@ -96,7 +96,7 @@ export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadP
     shader.fragmentShader = "uniform vec4 weather;\n"+shader.fragmentShader.replace("#include <opaque_fragment>",`
       vec2 p = vTerrainWorld.xz;
       float basin = sin(p.x*.23+sin(p.y*.19)) + cos(p.y*.4+sin(p.x*.12)) + .06*sin(p.y*10.);
-      float pool = smoothstep(.83,1.,basin)*weather.x;
+      float pool = smoothstep(.83,1.,basin)*weather.x*smoothstep(.94,.995,vTerrainNormal.y);
       outgoingLight = mix(outgoingLight*(1.-weather.x*.32),vec3(.33,.39,.44)*weather.y,pool*.8);
       #include <opaque_fragment>`)
   }

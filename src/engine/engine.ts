@@ -230,7 +230,14 @@ export class TruckEngine {
       this.latestSnapshot = this.world.snapshot(this.input)
     }
     const length = lengthMetres(route)
-    const captureStart = preset === "route-mid" ? length / 2 : preset === "route-arrive" ? length - 18 : preset === "route-start" ? 0 : preset === "rain-gantry" ? 31 : preset === "golden-dhaba" ? 473 + hash2(0, 77) * 520 : captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
+    let captureStart = captureMode ? Number(captureParams.get("captureStart") ?? "0") : 0
+    switch (preset) {
+      case "route-start": captureStart = 0; break
+      case "route-mid": captureStart = length / 2; break
+      case "route-arrive": captureStart = length - 30; break
+      case "rain-gantry": captureStart = 31; break
+      case "golden-dhaba": captureStart = 473 + hash2(0, 77) * 520; break
+    }
     const captureSpeed = captureMode ? Number(captureParams.get("captureSpeed") ?? "0") : 0
     const requestedTime = preset === "golden-dhaba" ? "golden" : preset === "night-traffic" ? "night" : captureParams.get("time")
     if (requestedTime === "day" || requestedTime === "golden" || requestedTime === "night") {
@@ -806,6 +813,7 @@ export class TruckEngine {
         stroke ||= this.latestSnapshot.wiperThump
         this.currentS = this.world.vehicle.s
         if (this.engineRunning && this.trip.advance(this.currentS, FIXED_STEP)) {
+          this.previousS = this.currentS
           this.setPaused(true)
           this.accumulator = 0
           break
@@ -1050,7 +1058,7 @@ export class TruckEngine {
 
   private trackBrakeEvents(snapshot: WorldSnapshot): void {
     this.brakeHistory.push({ time: snapshot.time, brake: snapshot.brake, speedKmh: snapshot.speedKmh })
-    if (this.brakeHistory.length > 180) this.brakeHistory.splice(0, this.brakeHistory.length - 180)
+    if (this.brakeHistory.length > 180) this.brakeHistory.splice(0, this.brakeHistory.length - 300)
     if (this.brakeHistory.length >= 2) {
       const latest = this.brakeHistory[this.brakeHistory.length - 1]
       const previous = this.brakeHistory[this.brakeHistory.length - 2]
@@ -1192,7 +1200,7 @@ export class TruckEngine {
     const engine = this
     window.__H90__ = {
       get routeId() { return route.id },
-      get routeProgress() { return Math.min(1, engine.world.vehicle.s / lengthMetres(route)) },
+      get routeProgress() { return THREE.MathUtils.clamp(engine.world.vehicle.s / lengthMetres(route),0,1) },
       get remainingKm() { return remaining(route, engine.world.vehicle.s) },
       get arrived() { return engine.trip.arrived },
       get elapsedTripSeconds() { return engine.trip.seconds },
@@ -1402,9 +1410,13 @@ export class TruckEngine {
         const start = engine.world.vehicle.s
         engine.input.throttle = true
         let steps = 0
-        while (engine.world.vehicle.s - start < metres && steps < 60000) {
-          engine.world.step(FIXED_STEP, engine.input)
+        while (!engine.trip.arrived && engine.world.vehicle.s - start < metres && steps < 60000) {
+          engine.latestSnapshot = engine.world.step(FIXED_STEP, engine.input)
           steps += 1
+          if (engine.engineRunning && engine.trip.advance(engine.world.vehicle.s,FIXED_STEP)) {
+            engine.setPaused(true)
+            break
+          }
         }
         engine.input.throttle = false
         engine.previousS = engine.world.vehicle.s
