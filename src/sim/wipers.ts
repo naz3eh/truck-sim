@@ -22,7 +22,7 @@ const CYCLE_SECONDS = 1.1
 
 function angleAtPhase(phase: number): number {
   const t = phase < 0.5 ? phase * 2 : (1 - phase) * 2
-  return PARK_ANGLE + SWEEP_ANGLE * t
+  return PARK_ANGLE + SWEEP_ANGLE * (.5 - .5 * Math.cos(Math.PI * t))
 }
 
 export class Wipers {
@@ -36,8 +36,8 @@ export class Wipers {
     phase: 0,
     angle: PARK_ANGLE,
     arms: [
-      { pivotX: 0.28, pivotY: 1, angle: PARK_ANGLE, minAngle: PARK_ANGLE, maxAngle: PARK_ANGLE, length: 0.62, bladeWidth: 0.035 },
-      { pivotX: 0.72, pivotY: 1, angle: PARK_ANGLE, minAngle: PARK_ANGLE, maxAngle: PARK_ANGLE, length: 0.62, bladeWidth: 0.035 },
+      { pivotX: 0.12, pivotY: .72, angle: PARK_ANGLE, minAngle: PARK_ANGLE, maxAngle: PARK_ANGLE, length: 0.62, bladeWidth: 0.035 },
+      { pivotX: 0.56, pivotY: .72, angle: PARK_ANGLE, minAngle: PARK_ANGLE, maxAngle: PARK_ANGLE, length: 0.62, bladeWidth: 0.035 },
     ],
     thump: false,
   }

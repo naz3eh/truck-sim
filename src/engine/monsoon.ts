@@ -25,7 +25,7 @@ export function installMonsoon(road: RoadChunks, world: THREE.Group) {
         float ripple = sin(lane.y*18. + sin(x*14.))*.045 + sin(lane.y*33.+x*4.)*.035;
         float water = smoothstep(.58,1.5,sin(x*2.3+lane.y*.53)+cos(lane.y*1.31-x)+ripple);
         float track = abs(abs(mod(x+1.75,3.5)-1.75)-.94);
-        float film = .13 + .16*smoothstep(.0,.55,track) + .25*water;
+        float film = .12 + .085*smoothstep(.0,.55,track) + .13*water;
         vec3 sky = vec3(.50,.59,.68) * (.10+.90*weather.y);
         float gate = weather.z-d+4.*ripple;
         sky = mix(sky, vec3(.018,.115,.095)*weather.y, .8*smoothstep(0.,3.,gate)* (1.-smoothstep(7.,15.,gate)));

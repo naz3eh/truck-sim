@@ -22,14 +22,16 @@ export const RainShader = {
     varying vec2 vUv;
     void main() {
       vec4 drop = texture2D(tDrops, vUv);
-      vec2 refractVector = (drop.rg - vec2(0.5)) * strength * drop.b;
+      vec2 slope = vec2(dFdx(drop.b), dFdy(drop.b));
+      vec2 refractVector = slope * strength * 3.;
       vec2 uv = vUv + refractVector;
       vec4 color = texture2D(tDiffuse, uv);
       vec4 softA = texture2D(tDiffuse, uv + vec2(0.0015, 0.0));
       vec4 softB = texture2D(tDiffuse, uv + vec2(0.0, 0.0015));
       color.rgb = mix(color.rgb, (color.rgb + softA.rgb + softB.rgb) / 3.0, drop.b * 0.32);
-      float rim = smoothstep(0.12, 0.75, drop.b) * max(0.0, color.r - 0.45) * 0.5;
-      color.rgb += rim;
+      float edge = min(1., length(slope)*5.);
+      color.rgb *= 1. - edge*.54;
+      color.rgb += vec3(.72,.84,1.) * (max(.0,slope.y)*2.3 + drop.b*.09);
       gl_FragColor = color;
     }
   `,
@@ -46,11 +48,11 @@ export class WindshieldRain {
     this.canvas.width = 512
     this.canvas.height = 256
     this.texture = new THREE.CanvasTexture(this.canvas)
-    RainShader.uniforms.tDrops.value = this.texture
     this.pass = new ShaderPass(RainShader)
+    this.pass.uniforms.tDrops.value = this.texture
     this.pass.enabled = false
-    const geometry = new THREE.PlaneGeometry(2, 2)
-    const material = new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, depthTest: false, depthWrite: false, opacity: 0.75 })
+    const geometry = new THREE.PlaneGeometry(2.16, 1.22)
+    const material = new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, depthTest: false, depthWrite: false, opacity: 0.44 })
     this.overlay = new THREE.Mesh(geometry, material)
     this.overlay.position.z = -1.01
     this.overlay.renderOrder = 30
@@ -65,28 +67,25 @@ export class WindshieldRain {
     if (!ctx) return
     ctx.clearRect(0, 0, 512, 256)
     for (const drop of rain.drops) {
-      if (!drop.active) continue
+      if (!drop.active || drop.y > .72) continue
       const x = drop.x * 512
       const y = drop.y * 256
-      const radius = Math.max(2, drop.radius * 512)
+      const radius = Math.max(1.6, drop.radius * 295)
       const gradient = ctx.createRadialGradient(x, y, radius * 0.15, x, y, radius)
-      const slideX = Math.max(-1, Math.min(1, drop.vx * 14))
-      const slideY = drop.sliding ? 0.75 : 0
-      const red = Math.round(128 + slideX * 90)
-      const green = Math.round(128 + slideY * 80)
-      gradient.addColorStop(0, `rgba(${red}, ${green}, 235, 0.9)`)
-      gradient.addColorStop(0.72, `rgba(${red}, ${green}, 180, 0.46)`)
-      gradient.addColorStop(1, "rgba(128, 128, 0, 0)")
+      gradient.addColorStop(0, "rgba(148,173,222,.42)")
+      gradient.addColorStop(.68, "rgba(65,77,108,.52)")
+      gradient.addColorStop(.84, "rgba(210,229,255,.65)")
+      gradient.addColorStop(1, "rgba(12,16,22,.15)")
       ctx.fillStyle = gradient
       ctx.beginPath()
-      ctx.arc(x, y, radius, 0, Math.PI * 2)
+      ctx.ellipse(x, y, radius, radius * (drop.sliding ? 1.64 : 1.04), 0, 0, Math.PI * 2)
       ctx.fill()
       if (drop.trail > 0.003) {
-        ctx.strokeStyle = `rgba(${red}, 190, 105, 0.3)`
-        ctx.lineWidth = Math.max(1, radius * 0.35)
+        ctx.strokeStyle = "rgba(173,193,220,.42)"
+        ctx.lineWidth = Math.max(1, radius * 0.48)
         ctx.beginPath()
         ctx.moveTo(x, y)
-        ctx.lineTo(x - drop.vx * 120, y - drop.trail * 256)
+        ctx.lineTo(x - drop.vx * 120, y - drop.trail * 380)
         ctx.stroke()
       }
     }

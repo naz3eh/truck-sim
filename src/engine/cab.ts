@@ -334,15 +334,16 @@ export class CabInterior {
     const wiperMaterial = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.5, metalness: 0.35 })
     const makeWiper = (pivot: THREE.Group, x: number) => {
       const wiper = mergedMesh([
-        boxPart(0.011, 0.38, 0.009, 0, 0.19, 0),
-        boxPart(0.024, 0.19, 0.012, 0, 0.35, 0),
+        boxPart(.017, .73, .016, -.018, .365, 0),
+        boxPart(.027, .97, .018, 0, .70, 0),
+        boxPart(.054, .055, .024, 0, .69, 0),
       ], wiperMaterial)
       pivot.add(wiper)
-      pivot.position.set(x * 1.45, 1.34, -1.34)
+      pivot.position.set(x, 1.66, -1.32)
       this.group.add(pivot)
     }
-    makeWiper(this.wiperLeftPivot, -0.45)
-    makeWiper(this.wiperRightPivot, 0.45)
+    makeWiper(this.wiperLeftPivot, -.96)
+    makeWiper(this.wiperRightPivot, .57)
 
     const dashReflection = new THREE.Mesh(
       new THREE.PlaneGeometry(1.9, 0.34),
@@ -390,8 +391,8 @@ export class CabInterior {
       this.fringeMesh.setMatrixAt(i, this.dummy.matrix)
     }
     this.fringeMesh.instanceMatrix.needsUpdate = true
-    this.wiperLeftPivot.rotation.z = -1.42 + snapshot.wiperAngle * 0.55
-    this.wiperRightPivot.rotation.z = 1.42 - snapshot.wiperAngle * 0.55
+    this.wiperLeftPivot.rotation.z = -1.39 + snapshot.wiperAngle * 1.22
+    this.wiperRightPivot.rotation.z = this.wiperLeftPivot.rotation.z
   }
 
   setDashGlow(nightBlend: number, goldenBlend: number, engineRunning: boolean): void {
