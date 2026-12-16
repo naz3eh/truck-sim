@@ -379,8 +379,10 @@ export class TruckEngine {
     this.installDebugObject()
     this.scheduleGltfLoading()
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      void import("./monsoon").then(({ installMonsoon }) => {
-        if (!this.disposed) this.monsoon = installMonsoon(this.roadChunks, this.worldGroup)
+      void import("./monsoon").then(({ installMonsoon, decorateCab }) => {
+        if (this.disposed) return
+        decorateCab(this.cab.group, this.cab.wheelGroup)
+        this.monsoon = installMonsoon(this.roadChunks, this.worldGroup)
       })
     }))
     this.store.set({ softwareRenderer: this.quality.softwareRenderer, quality: this.quality.tier })

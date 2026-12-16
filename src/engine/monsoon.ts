@@ -1,3 +1,4 @@
+export { decorateCab } from "./cabTrim"
 import * as THREE from "three"
 import type { WorldSnapshot } from "@/sim/world"
 import type { RoadChunks } from "./roadChunks"

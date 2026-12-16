@@ -155,13 +155,13 @@ export class CabInterior {
   readonly buttons: THREE.Mesh[] = []
   readonly mirrorLeft: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   readonly mirrorRight: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
-  private readonly wheelGroup = new THREE.Group()
+  readonly wheelGroup = new THREE.Group()
   private readonly garlandMesh: THREE.InstancedMesh
   private readonly nimbuGroup = new THREE.Group()
   private readonly reelLeft: THREE.Mesh
   private readonly reelRight: THREE.Mesh
   private readonly fringeMesh: THREE.InstancedMesh
-  private readonly fringeCount = 24
+  private readonly fringeCount = 43
   private readonly wiperLeftPivot = new THREE.Group()
   private readonly wiperRightPivot = new THREE.Group()
   private readonly dummy = new THREE.Object3D()
@@ -278,12 +278,16 @@ export class CabInterior {
     dirtLayer.position.set(0, 2.18, -1.372)
     this.group.add(sunStrip, dirtLayer)
 
-    const fringeColors = [0xd94d35, 0xeab43e, 0x2c8273, 0xe7dbc0]
-    this.fringeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.019, 0.03, 0.008), new THREE.MeshBasicMaterial({ color: 0xffffff }), this.fringeCount)
+    const fringeColors = [0xb93849, 0xeab43e, 0x2c8273, 0x942881]
+    this.fringeMesh = new THREE.InstancedMesh(mergeGeometries([
+      new THREE.CylinderGeometry(.004,.005,.11,5).translate(0,-.055,0),
+      new THREE.SphereGeometry(.022,8,6).translate(0,-.111,0),
+      new THREE.CylinderGeometry(.008,.023,.051,7).translate(0,-.151,0)
+    ]), new THREE.MeshStandardMaterial({ roughness: .9 }), this.fringeCount)
     for (let i = 0; i < this.fringeCount; i += 1) {
       const color = new THREE.Color(fringeColors[i % fringeColors.length])
       this.fringeMesh.setColorAt(i, color)
-      this.dummy.position.set(-1.04 + i * 0.09, 2.965, -1.36)
+      this.dummy.position.set(-1.45 + i * .08, 2.89, -1.28)
       this.dummy.rotation.set(0, 0, 0)
       this.dummy.scale.setScalar(1)
       this.dummy.updateMatrix()
@@ -310,7 +314,7 @@ export class CabInterior {
     ], armMaterial)
     this.group.add(this.mirrorLeft, this.mirrorRight, armsAndHandles)
 
-    const beadGeometry = new THREE.SphereGeometry(0.014, 8, 6)
+    const beadGeometry = new THREE.SphereGeometry(0.032, 8, 6)
     const beadMaterial = new THREE.MeshStandardMaterial({ color: 0xff9f1f, emissive: 0xb34b00, emissiveIntensity: 0.22, roughness: 0.7 })
     this.garlandMesh = new THREE.InstancedMesh(beadGeometry, beadMaterial, 14)
     this.group.add(this.garlandMesh)
@@ -373,7 +377,7 @@ export class CabInterior {
 
     for (let i = 0; i < snapshot.garland.beads.length; i += 1) {
       const bead = snapshot.garland.beads[i]
-      this.dummy.position.set(bead.x * 0.82, 2.82 + bead.y * 0.28, -1.1 + bead.z * 0.7)
+      this.dummy.position.set(bead.x * 0.72 + .35, 2.81 + bead.y * 0.45, -1.21 + bead.z * 0.7)
       const scale = i % 2 === 0 ? 1.08 : 0.92
       this.dummy.scale.setScalar(scale)
       this.dummy.rotation.set(0, 0, 0)
@@ -384,9 +388,11 @@ export class CabInterior {
     this.nimbuGroup.rotation.x = snapshot.nimbu.thetaZ * (reducedMotion ? 0.5 : 1)
     this.nimbuGroup.rotation.z = snapshot.nimbu.thetaX * (reducedMotion ? 0.5 : 1)
     for (let i = 0; i < this.fringeCount; i += 1) {
-      this.dummy.position.set(-1.04 + i * 0.09, 2.965, -1.36)
-      this.dummy.rotation.set(Math.sin(snapshot.time * 4 + i * 0.7) * Math.min(0.18, Math.abs(snapshot.lateralAcceleration) * 0.02) * (reducedMotion ? 0.5 : 1), 0, 0)
-      this.dummy.scale.setScalar(1)
+      this.dummy.position.set(-1.45 + i * .08, 2.89, -1.28)
+      const swing = reducedMotion ? 0 : snapshot.nimbu.thetaX + snapshot.lateralAcceleration * .035
+      const bob = reducedMotion ? 0 : snapshot.bumpVertical * 2 + snapshot.nimbu.thetaZ + snapshot.acceleration * .06
+      this.dummy.rotation.set(bob, 0, swing + bob * Math.sin(i * .63))
+      this.dummy.scale.set(1, i % 7 === 0 ? 1.65 : .88 + .22 * (i % 2), 1)
       this.dummy.updateMatrix()
       this.fringeMesh.setMatrixAt(i, this.dummy.matrix)
     }
