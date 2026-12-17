@@ -426,7 +426,7 @@ export class TruckEngine {
         if (this.quality.tier !== "low") loadCanopies(this.props.trees)
         fitCoachwork([this.playerTruck, ...this.trafficRenderer.sameObjects, ...this.trafficRenderer.oncomingObjects], this.quality.tier !== "low")
         this.cab.updateHands = decorateCab(this.cab.group, this.cab.wheelGroup)
-        this.monsoon = installMonsoon(this.roadChunks, this.worldGroup, this.world.road)
+        this.monsoon = installMonsoon(this.roadChunks, this.worldGroup, this.world.road, this.native)
       })
     }))
     this.store.set({ softwareRenderer: this.quality.softwareRenderer, quality: this.quality.tier })

@@ -93,8 +93,55 @@ export class NativeView {
     this.surfaces(road)
   }
 
+  private sheen = vec3(0).mul(1)
+  private readonly pavement = new T.MeshStandardNodeMaterial()
+
+  // Project the view ray reflected by the road onto the nearest sign and
+  // vehicle planes. The same world coordinates work in both side mirrors.
+  connectRoad(plane:T.Vector4,map:T.Texture,vehicles:T.Vector4[],state:T.Vector4,tunnel:T.Vector3) {
+    const gate = uniform(plane)
+    const weather = uniform(state)
+    const bore = uniform(tunnel)
+    const ray = positionWorld.sub(cameraPosition)
+    const distance = ray.xz.length().max(.1)
+    const dir = ray.xz.div(distance)
+    const slope = ray.y.negate().div(distance).max(.001)
+    const station = this.origin.z.sub(positionWorld.z)
+    const ripple = texture(weatherMap,attribute("fieldXZ","vec2").div(1.4)).b.sub(.5)
+      .mul(.24).mul(smoothstep(12,64,distance).oneMinus())
+    const to = gate.xy.sub(cameraPosition.xz)
+    const t = to.dot(gate.zw).div(dir.dot(gate.zw).max(.1))
+    const delta = dir.mul(t).sub(to)
+    const lateral = delta.y.mul(gate.z).sub(delta.x.mul(gate.w))
+    const height = slope.mul(t.sub(distance)).add(positionWorld.y).sub(weather.z).add(ripple.mul(6))
+    const coord = vec2(lateral.add(.9).div(13.4),height.sub(7.35).div(2.52))
+    const weight = smoothstep(.44,.57,coord.x.abs().max(coord.y.abs())).oneMinus()
+      .mul(smoothstep(85,170,t).oneMinus()).mul(smoothstep(0,1,t.sub(distance)))
+    const sign = texture(map,coord.add(.5).clamp(0,1)).level(float(3)).rgb
+    let reflection = sign.mul(weight).mul(weather.y.add(.28))
+    for (const vehicle of vehicles) {
+      const v = uniform(vehicle)
+      const toward = v.xy.sub(cameraPosition.xz)
+      const ahead = toward.dot(dir).sub(distance)
+      const cross = toward.y.mul(dir.x).sub(toward.x.mul(dir.y)).add(ripple)
+      const lamp = cross.abs().sub(v.z.abs().mul(.69))
+      const h = slope.mul(ahead).add(ripple.mul(2))
+      const streak = lamp.mul(lamp).mul(-36).sub(h.sub(.78).abs().mul(1.24)).exp()
+      const fade = smoothstep(0,.35,ahead).mul(smoothstep(35,85,ahead.add(distance)).oneMinus())
+      const tint = mix(vec3(1.6,1.38,1.02),vec3(1,.032,.008),smoothstep(-.1,.1,v.z))
+      reflection = reflection.add(tint.mul(streak).mul(fade).mul(v.w))
+    }
+    const along = station.sub(bore.x)
+    const phase = along.mod(10).sub(5)
+    const pool = phase.mul(phase).mul(-.095).exp().mul(smoothstep(0,9,along.min(bore.y.sub(station))))
+    const lamps = mix(vec3(.77,.9,1),vec3(1,.68,.32),bore.z).mul(pool).mul(this.wet.mul(.04).add(.027))
+    const gloss = slope.clamp(0,1).oneMinus().pow(3).mul(.24).add(.11).add(ripple)
+    this.pavement.emissiveNode = this.sheen.add(reflection.mul(gloss).mul(this.wet)).add(lamps)
+    this.pavement.needsUpdate = true
+  }
+
   private surfaces(road:RoadChunks) {
-    const pavement = new T.MeshStandardNodeMaterial()
+    const pavement = this.pavement
     const field = new T.MeshStandardNodeMaterial()
     const ground = attribute("fieldXZ","vec2")
     const edge = attribute("edge","float")
@@ -109,7 +156,8 @@ export class NativeView {
     const facing = cameraPosition.sub(positionWorld).normalize().dot(normalWorld).abs()
     pavement.colorNode = materialColor.rgb.mul(illumination).mul(float(1).sub(rut.mul(.19))).mul(wear.b.mul(.36).add(.82))
     pavement.roughnessNode = float(.84).sub(this.wet.mul(.41)).sub(water.mul(.34)).add(rut.mul(.08)).clamp(.08,1)
-    pavement.emissiveNode = vec3(.065,.09,.125).mul(this.wet).mul(facing.oneMinus().pow(4)).mul(this.day.add(.04)).mul(water.add(.32))
+    this.sheen = vec3(.065,.09,.125).mul(this.wet).mul(facing.oneMinus().pow(4)).mul(this.day.add(.04)).mul(water.add(.32))
+    pavement.emissiveNode = this.sheen
     const grass = color(route.terrain==="ridge" ? 0x998050 : route.rain ? 0x496331 : 0x859344)
     const soil = color(route.terrain==="ridge" ? 0x976641 : 0x76513a)
     const groundColour = mix(soil,grass,smoothstep(1.3,5,edge.add(wear.a.mul(2))))

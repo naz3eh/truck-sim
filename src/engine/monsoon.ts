@@ -1,3 +1,4 @@
+import type { NativeView } from "./native"
 export { loadCanopies } from "./canopies"
 import { shoulderGrass } from "./shoulderGrass"
 import { weatherMap } from "./weatherMap"
@@ -86,7 +87,7 @@ const film = `
   }
   #include <opaque_fragment>`
 
-export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadPath) {
+export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadPath, native?: NativeView) {
   const weather = new THREE.Vector4()
   const grass = shoulderGrass(world,path)
   const roadside = expressway(world, path, weather)
@@ -94,6 +95,7 @@ export function installMonsoon(road: RoadChunks, world: THREE.Group, path: RoadP
   const gatePlane = new THREE.Vector4()
   const traffic = Array.from({length: 4}, () => new THREE.Vector4())
   const bore = new THREE.Vector3()
+  native?.connectRoad(gatePlane, roadside.map, traffic, weather, bore)
   const originZ = {value:0}
   const originX = {value:0}
   const shade = `
