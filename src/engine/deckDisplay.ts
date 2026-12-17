@@ -14,6 +14,8 @@ export class DeckDisplay {
   private readonly canvas = document.createElement("canvas")
   private accumulator = 1
   private scroll = 0
+  private last?: DeckDisplayState
+  private scrolling = false
 
   constructor() {
     this.canvas.width = 256
@@ -25,9 +27,13 @@ export class DeckDisplay {
 
   update(dt: number, state: DeckDisplayState): void {
     this.accumulator += dt
-    if (this.accumulator < 1 / 12) return
+    const previous = this.last
+    const trackChanged = previous?.title !== state.title || previous.artist !== state.artist || previous.film !== state.film
+    if (!trackChanged && previous.playing === state.playing && previous.muted === state.muted &&
+        (!this.scrolling || this.accumulator < 1 / 12)) return
+    this.last = state
     this.accumulator = 0
-    this.scroll += 1
+    this.scroll = trackChanged ? 0 : this.scroll + 1
     this.draw(state)
   }
 
@@ -45,7 +51,8 @@ export class DeckDisplay {
     const title = state.title || "Radio off"
     const width = Math.max(1, ctx.measureText(title).width)
     let x = 8
-    if (width > 172) x = 8 - (this.scroll % Math.ceil(width + 40))
+    this.scrolling = width > 172
+    if (this.scrolling) x = 8 - (this.scroll % Math.ceil(width + 40))
     if (x < -width) x = 8
     ctx.fillText(title, x, 24)
     ctx.shadowBlur = 0

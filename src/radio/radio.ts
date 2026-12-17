@@ -1,9 +1,10 @@
 import { ExternalStore } from "@/engine/store"
-import { currentTrackIndex, currentVideoId, initialRadioState, reduceRadio, shuffledOrder, type RadioEffect, type RadioState } from "@/radio/radioMachine"
+import { currentTrack, currentVideoId, initialRadioState, reduceRadio, shuffledOrder, type RadioEffect, type RadioState } from "@/radio/radioMachine"
 import { route } from "@/engine/routes"
 import { tracksForRoute } from "./playlists"
 
 export interface RadioPlayerAdapter {
+  getVideoData?(): { video_id?: string; title?: string; author?: string }
   loadVideoById(videoId: string): void
   playVideo(): void
   pauseVideo(): void
@@ -112,7 +113,11 @@ export class RadioController {
   }
 
   currentTrack() {
-    return this.tracks[currentTrackIndex(this.store.getSnapshot())]
+    return currentTrack(this.store.getSnapshot())
+  }
+
+  request(id: string) {
+    this.dispatch({ type: "request", id, now: nowSeconds() })
   }
 
   currentVideoId(): string {
@@ -208,6 +213,13 @@ export class RadioController {
           const buffering = states.BUFFERING ?? 3
           const cued = states.CUED ?? 5
           const state = event.data === ended ? "ended" : event.data === playing ? "playing" : event.data === paused ? "paused" : event.data === buffering ? "buffering" : event.data === cued ? "cued" : null
+          if (state === "playing") {
+            const request = this.store.getSnapshot().request
+            const data = request && this.player?.getVideoData?.()
+            if (request && data?.video_id === request.primaryId && data.title) {
+              this.store.set({ request: { ...request, title: data.title, artists: data.author || "YouTube" } })
+            }
+          }
           if (state) this.dispatch({ type: "playerState", state, now: nowSeconds() })
         },
         onError: (event) => {

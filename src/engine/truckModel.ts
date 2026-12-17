@@ -203,12 +203,16 @@ function makeWheelParts(): { tyre: THREE.BufferGeometry; metal: THREE.BufferGeom
   const tyreParts: THREE.BufferGeometry[] = []
   const metalParts: THREE.BufferGeometry[] = []
   const tyre = new THREE.LatheGeometry([
+    new THREE.Vector2(0.26, -0.155),
+    new THREE.Vector2(0.35, -0.177),
     new THREE.Vector2(0.42, -0.17),
     new THREE.Vector2(0.49, -0.11),
     new THREE.Vector2(0.5, 0),
     new THREE.Vector2(0.49, 0.11),
     new THREE.Vector2(0.42, 0.17),
-  ], 14)
+    new THREE.Vector2(0.35, 0.177),
+    new THREE.Vector2(0.26, 0.155),
+  ], 18)
   tyreParts.push(transformed(tyre, 0, 0, 0, 0, 0, Math.PI / 2))
   const tread = new THREE.BoxGeometry(0.38, 0.035, 0.1)
   for (let i = 0; i < 12; i += 1) {
@@ -323,6 +327,7 @@ function addWheel(group: THREE.Group, wheels: Array<{ pivot: THREE.Group; radius
   const pivot = new THREE.Group()
   pivot.position.set(x, radius, z)
   const wheelMesh = new THREE.Mesh(wheelParts.combined, shared.wheelVertexMaterial)
+  wheelMesh.scale.setScalar(radius * 2)
   wheelMesh.castShadow = true
   pivot.add(wheelMesh)
   group.add(pivot)
@@ -473,6 +478,7 @@ function buildCargoTruck(group: THREE.Group, role: TruckRole, variant: number, w
   const cargo = rounded(2.82, 2.62, 7.15, 0.09, cargoMaterial, 0, 2.18, 0.65)
   group.add(cargo)
   const tarp = rounded(2.86, 0.3, 7.22, 0.08, standard(0x776e45, 0.9), 0, 3.63, 0.65)
+  tarp.name = "tarpaulin"
   group.add(tarp)
   const rearText = REAR_GATE_TEXTS[variant % REAR_GATE_TEXTS.length]
   const rearTexture = makeRearGateTexture(rearText)
@@ -653,6 +659,7 @@ export function buildTruck(role: TruckRole, variant = 0): THREE.Group {
   consolidateLamps(group, lamps)
 
   const shadow = new THREE.Mesh(shared.shadowGeometry, shared.shadow)
+  if (role === "car") shadow.scale.set(.65,.44,1)
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = 0.025
   shadow.userData.blobShadow = true

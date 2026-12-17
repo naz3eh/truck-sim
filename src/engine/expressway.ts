@@ -59,7 +59,7 @@ function boards() {
 }
 
 // Combine a settlement into one draw and replace it while behind the cab.
-export function expressway(world: THREE.Group, road: RoadPath) {
+export function expressway(world: THREE.Group, road: RoadPath, weather: THREE.Vector4) {
   const updateVerge = verge(world,road)
   portals(world,road)
   const gantry = new THREE.Group()
@@ -73,7 +73,7 @@ export function expressway(world: THREE.Group, road: RoadPath) {
   for (let i=0;i<12;i++) steel.add(new THREE.BoxGeometry(.09,2.86,.09).rotateZ(i%2 ? .43 : -.43),0x7b8284,-7.42+i*1.16,7.32,0)
   const { board, canvas, map } = boards()
   gantry.add(steel.mesh(), board)
-  const village = neighbourhoods()
+  const village = neighbourhoods(weather)
   const { houses } = village
   const kerb = new THREE.InstancedMesh(new THREE.BoxGeometry(.38,.36,1.51),new THREE.MeshStandardMaterial({roughness:.74}),144)
   kerb.frustumCulled = false

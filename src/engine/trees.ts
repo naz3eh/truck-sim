@@ -5,6 +5,7 @@ import { hash2 } from "@/sim/random"
 import type { RoadPath } from "@/sim/road"
 import { ridgeHeight, terrainOffset } from "./terrainHeight"
 import { route, insideTunnel } from "./routes"
+import { weatherMap } from "./weatherMap"
 import { applySway } from "./wind"
 
 const dryTint = new THREE.Color(1,.69,.52)
@@ -21,13 +22,23 @@ function tree(palm: boolean, banyan = false, paint = false) {
     const tint = new THREE.Color(color)
     for (let i = 0; i < pos.count; i++) {
       if (foliage && !palm) {
-        pos.setY(i, pos.getY(i) + (hash2(i, color) - 0.5) * 0.55)
+        const jitter = hash2(i, color) - .5
+        pos.setXYZ(i, pos.getX(i) + jitter * .82, pos.getY(i) + (hash2(i, 43) - .5) * .95, pos.getZ(i) + jitter * .48)
       }
       const h = pos.getY(i)
       const value = foliage ? THREE.MathUtils.clamp(0.65 + (h - 3) * 0.16, 0.65, 1.2) * (0.61 + 0.43 * hash2(i, 82)) : 1
       tint.clone().multiplyScalar(value).toArray(colors, i * 3)
     }
     part.setAttribute("color", new THREE.BufferAttribute(colors, 3))
+    if (palm) {
+      const cross = new Float32Array(pos.count)
+      if (foliage) {
+        // Signed distance across the frond interpolates to zero along its spine.
+        const a = (pieces.length - 1) * 2.4
+        for (let i=0; i<pos.count; i++) cross[i] = (pos.getX(i)-1.4)*Math.sin(a) + pos.getZ(i)*Math.cos(a)
+      }
+      part.setAttribute("bladeOffset", new THREE.BufferAttribute(cross, 1))
+    }
     pieces.push(part)
     g.dispose()
   }
@@ -70,9 +81,9 @@ function tree(palm: boolean, banyan = false, paint = false) {
       }
     }
     for (let i = 0; i < 7; i++) {
-      const angle = i * Math.PI / 3, ring = i ? 2.85 : 0
+      const angle = i * Math.PI / 3, ring = i ? 2.1 + hash2(i,51)*1.6 : 0
       const lobe = new THREE.IcosahedronGeometry(2.65 + hash2(i, 23) * 0.6, 2)
-      lobe.scale(1, 0.55, 1).translate(Math.cos(angle) * ring, i ? 4.8 + hash2(i, 5) : 6.4, Math.sin(angle) * ring)
+      lobe.scale(.8 + hash2(i,41)*.47, .4 + hash2(i,48)*.32, 1).translate(Math.cos(angle) * ring, i ? 4.8 + hash2(i, 5) : 6.4, Math.sin(angle) * ring)
       if (banyan) lobe.scale(1.38, 1.15, 1.38)
       add(lobe, greens[i % 3], true)
     }
@@ -81,18 +92,40 @@ function tree(palm: boolean, banyan = false, paint = false) {
   geometry.computeVertexNormals()
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: palm ? THREE.DoubleSide : THREE.FrontSide })
   applySway(material)
-  if (!palm) {
-    const sway = material.onBeforeCompile
+  const sway = material.onBeforeCompile
+  if (palm) {
+    material.onBeforeCompile = (shader, renderer) => {
+      sway.call(material, shader, renderer)
+      shader.vertexShader = "attribute float bladeOffset; varying vec3 frond;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+        #include <begin_vertex>
+        frond = vec3(position.x-1.4, bladeOffset, position.z);`)
+      shader.fragmentShader = "varying vec3 frond;\n" + shader.fragmentShader.replace("#include <color_fragment>", `
+        #include <color_fragment>
+        float r = length(frond.xz);
+        float blade = sin(r*37. - abs(frond.y)*13.);
+        if (abs(frond.y) > .03 && vViewPosition.z < 75.) {
+          if (blade < -.94 + abs(frond.y)) discard;
+          diffuseColor.rgb *= .86 + blade*.32;
+        }`)
+    }
+  } else {
     material.onBeforeCompile = (shader, renderer) => {
       sway.call(material, shader, renderer)
       shader.vertexShader = "varying vec3 leaf;\n" + shader.vertexShader.replace("#include <project_vertex>", `
         leaf = position;
         #include <project_vertex>`)
-      shader.fragmentShader = "varying vec3 leaf;\n" + shader.fragmentShader.replace("#include <normal_fragment_maps>", `
-        vec3 cluster = sin(leaf * 17. + 3. * sin(leaf.yzx * 9.)) * cos(leaf.zxy * 25.);
+      shader.uniforms.patina = { value: weatherMap }
+      shader.fragmentShader = "uniform sampler2D patina; varying vec3 leaf;\n" + shader.fragmentShader.replace("#include <normal_fragment_maps>", `
+        vec2 canopy = vec2(leaf.x+leaf.z*.73,leaf.y-leaf.z*.62);
+        vec2 grain = texture2D(patina,canopy*.088).ba-.5;
+        vec3 cluster = sin(leaf * 13. + 3. * sin(leaf.yzx * 7.) + grain.x*7.) * cos(leaf.zxy * 19.);
+        cluster = cluster*.58 + vec3(grain.x,grain.y,grain.x-grain.y)*1.9;
         float mask = smoothstep(3.1, 4., leaf.y) * (1. - smoothstep(36., 95., vViewPosition.z));
-        normal = normalize(normal + mat3(viewMatrix) * cluster * mask * .22);
-        diffuseColor.rgb *= 1. + mask * (.24 * cluster.x - .17);`)
+        float fleck = dot(cluster,vec3(.43,.35,.22));
+        float rim = 1.-abs(dot(normal,normalize(vViewPosition)));
+        if (mask*rim > .35 && fleck < -.55 + rim*.39) discard;
+        normal = normalize(normal + mat3(viewMatrix) * cluster * mask * .31);
+        diffuseColor.rgb *= 1. + mask * (.62 * fleck - .17);`)
     }
   }
   return new THREE.InstancedMesh(geometry, material, 64)

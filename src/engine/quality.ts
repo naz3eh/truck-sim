@@ -27,13 +27,13 @@ export class QualityManager {
     return QUALITY[this.tier]
   }
 
-  frame(dt: number, hidden: boolean, paused: boolean): void {
+  frame(dt: number, hidden: boolean, paused: boolean, atFloor = true): void {
     if (this.forced || hidden || paused) return
     this.elapsed += dt
     this.frameTotal += dt
     this.frameCount += 1
     const average = this.frameTotal / Math.max(1, this.frameCount)
-    if (average > 0.022) this.slowTime += dt
+    if (atFloor && average > 0.022) this.slowTime += dt
     else this.slowTime = 0
     if (average < 0.011) this.fastTime += dt
     else this.fastTime = 0
@@ -56,6 +56,7 @@ export class QualityManager {
 
   setTier(tier: QualityTier): void {
     if (this.tier === tier) return
+    this.frameCount = this.frameTotal = this.fastTime = this.slowTime = 0
     this.tier = tier
     this.onTierChange?.(tier)
   }

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Music2, X } from "lucide-react"
 import { RADIO_PLAYER_HIDDEN } from "@/config"
 import type { RadioController } from "@/radio/radio"
-import { currentTrackIndex, currentVideoId, type RadioState } from "@/radio/radioMachine"
-import { RadioBar } from "./RadioBar"
+import { currentTrack, currentVideoId, type RadioState } from "@/radio/radioMachine"
+const RadioBar = lazy(() => import("./RadioBar"))
 
 interface RadioCardProps {
   radio: RadioController
@@ -18,8 +18,7 @@ export function RadioCard({ radio, state }: RadioCardProps) {
     if (mountRef.current) radio.mount(mountRef.current)
   }, [radio])
 
-  const trackIndex = currentTrackIndex(state)
-  const track = state.tracks[trackIndex]
+  const track = currentTrack(state)
   const active = state.status !== "idle"
   const expanded = manualExpanded || state.status === "blocked" || state.status === "failed"
   const failedHref = state.failedVideoId ? `https://www.youtube.com/watch?v=${state.failedVideoId}` : `https://www.youtube.com/watch?v=${currentVideoId(state)}`
@@ -46,7 +45,7 @@ export function RadioCard({ radio, state }: RadioCardProps) {
             </button>
           </div>
           <div className="music-track-title">{track.title}</div>
-          <div className="music-track-artist">{track.artists}, {track.film}</div>
+          <div className="music-track-artist">{[track.artists, track.film].filter(Boolean).join(", ")}</div>
           <a className="music-open-link" href={`https://www.youtube.com/watch?v=${currentVideoId(state)}`} target="_blank" rel="noopener noreferrer">
             Open on YouTube
           </a>
@@ -63,7 +62,7 @@ export function RadioCard({ radio, state }: RadioCardProps) {
               Tap to start the radio
             </button>
           ) : null}
-          <RadioBar radio={radio} state={state} />
+          <Suspense fallback={null}><RadioBar radio={radio} state={state} /></Suspense>
         </div>
       ) : null}
     </aside>

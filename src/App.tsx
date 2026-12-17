@@ -32,24 +32,52 @@ function Session({ onPick }: Picker) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [services, setServices] = useState<Services | null>(null)
 
+  const [fallback, setFallback] = useState(false)
   useEffect(() => {
-    if (!canvasRef.current) return
+    const canvas = canvasRef.current
+    if (!canvas) return
+    let cancelled = false
+    let running: TruckEngine | null = null
     const radio = new RadioController()
-    const result = createTruckEngine(canvasRef.current, radio)
-    if (location.hash === "#drive") {
-      history.replaceState(null,"",location.pathname+location.search)
-      result.engine?.startEngine(false)
+    async function open(target: HTMLCanvasElement) {
+      const params = new URLSearchParams(location.search)
+      const useGPU = !fallback && navigator.gpu && params.get("webgpu") !== "0" && params.get("quality") !== "low"
+      const gpu = useGPU ? await import("./engine/native").then(module => module.openGPU(target)) : undefined
+      const effects = gpu ? undefined : await import("./engine/glEffects")
+      if (cancelled) {
+        gpu?.dispose()
+        return
+      }
+      let result
+      try {
+        result = createTruckEngine(target, radio, gpu, effects)
+      } catch (error) {
+        gpu?.dispose()
+        throw error
+      }
+      running = result.engine
+      if (gpu) gpu.renderer.onDeviceLost = () => { if (!cancelled) setFallback(true) }
+      if (location.hash === "#drive") {
+        history.replaceState(null,"",location.pathname+location.search)
+        result.engine?.startEngine(false)
+      }
+      setServices({ engine: result.engine, radio, support: result.support })
     }
-    setServices({ engine: result.engine, radio, support: result.support })
+    void open(canvas).catch(error => {
+      if (cancelled) return
+      console.warn("Renderer startup failed", error)
+      if (!fallback) setFallback(true)
+    })
     return () => {
-      result.engine?.dispose()
+      cancelled = true
+      running?.dispose()
       radio.dispose()
     }
-  }, [])
+  }, [fallback])
 
   return (
     <main className="app-shell">
-      <canvas ref={canvasRef} className="game-canvas" aria-label="Driver's view of an Indian highway" role="img" />
+      <canvas key={String(fallback)} ref={canvasRef} className="game-canvas" aria-label="Driver's view of an Indian highway" role="img" />
       {services ? <LoadedApp onPick={onPick} services={services} /> : null}
     </main>
   )
@@ -63,7 +91,7 @@ function LoadedApp({ services, onPick }: Picker & { services: Services }) {
     engine?.store.getSnapshot ?? (() => null)
   )
 
-  if (!support.webgl2 || !engine) return <FallbackNotice />
+  if (!(support.webgl2 || support.webgpu) || !engine) return <FallbackNotice />
   if (!engineState) return <FallbackNotice />
   if (engine.trip.arrived) return <Suspense fallback={null}><Arrival trip={engine.trip}/></Suspense>
 

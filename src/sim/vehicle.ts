@@ -49,12 +49,14 @@ export class Vehicle {
       this.sw += clamp(-this.sw, -casterRate * dt, casterRate * dt)
       this.sw *= Math.exp(-(0.55 + speedT * 1.15) * dt)
     } else {
-      const rate = lerp(1.1, 0.5, speedT)
+      // Unwind the old lock promptly before applying the opposite input.
+      const rate = this.sw * steerTarget < 0 ? 2.4 : lerp(1.25, 0.72, speedT)
       this.sw += clamp(steerTarget - this.sw, -rate * dt, rate * dt)
     }
 
-    const steerRange = lerp(0.5, 0.042, speedT)
-    let delta = this.sw * steerRange
+    // Limit lateral acceleration progressively without a sensitivity cliff at 100 km/h.
+    const steerRange = 0.5 / (1 + 0.014 * this.v * this.v)
+    let delta = this.sw * (0.72 + 0.28 * Math.abs(this.sw)) * steerRange
     if (input.laneAssist && steerTarget === 0) {
       const laneIndex = clamp(Math.round((this.x + 5.25) / LANE_WIDTH - 0.5), 0, 2)
       const laneCentreX = -5.25 + (laneIndex + 0.5) * LANE_WIDTH

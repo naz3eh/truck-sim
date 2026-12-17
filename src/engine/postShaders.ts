@@ -41,7 +41,6 @@ export const FinishShader = {
     tDiffuse: { value: null },
     vignette: { value: 0.16 },
     grain: { value: 0.012 },
-    fringing: { value: 0.0005 },
     wet: { value: 0 },
     seed: { value: 0 },
   },
@@ -56,7 +55,6 @@ export const FinishShader = {
     uniform sampler2D tDiffuse;
     uniform float vignette;
     uniform float grain;
-    uniform float fringing;
     uniform float wet;
     uniform float seed;
     varying vec2 vUv;
@@ -66,11 +64,14 @@ export const FinishShader = {
     void main() {
       vec2 centred = vUv - 0.5;
       float radius = length(centred);
-      vec2 fringeOffset = centred * fringing * smoothstep(0.15, 0.7, radius);
-      vec3 colour;
-      colour.r = texture2D(tDiffuse, vUv + fringeOffset).r;
-      colour.g = texture2D(tDiffuse, vUv).g;
-      colour.b = texture2D(tDiffuse, vUv - fringeOffset).b;
+      // Bounded local contrast keeps lane paint and distant signs crisp.
+      vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0));
+      vec3 colour = texture2D(tDiffuse, vUv).rgb;
+      vec3 surround = (texture2D(tDiffuse, vUv + vec2(px.x,0.)).rgb
+                     + texture2D(tDiffuse, vUv - vec2(px.x,0.)).rgb
+                     + texture2D(tDiffuse, vUv + vec2(0.,px.y)).rgb
+                     + texture2D(tDiffuse, vUv - vec2(0.,px.y)).rgb) * .25;
+      colour += clamp((colour - surround) * .24, -.025, .025);
       float shade = smoothstep(0.34, 0.78, radius);
       colour *= 1.0 - vignette * shade;
       float luminance = dot(colour, vec3(0.2126, 0.7152, 0.0722));

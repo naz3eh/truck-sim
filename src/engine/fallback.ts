@@ -1,5 +1,6 @@
 export interface RendererSupport {
   webgl2: boolean
+  webgpu?: boolean
   rendererString: string
 }
 

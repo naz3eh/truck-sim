@@ -53,3 +53,15 @@ describe("steering signs and cab roll", () => {
     expect(left.world.vehicle.roll).toBeGreaterThan(0)
   })
 })
+
+it("unwinds steering promptly when correcting a highway turn", () => {
+  const { world, input } = prepare()
+  input.steerRight = true
+  step(world, input, 0.35)
+  expect(world.vehicle.delta).toBeGreaterThan(0)
+  expect(world.vehicle.delta).toBeLessThan(0.035)
+  input.steerRight = false
+  input.steerLeft = true
+  step(world, input, 0.2)
+  expect(world.vehicle.delta).toBeLessThan(0)
+})

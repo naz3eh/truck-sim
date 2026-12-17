@@ -147,7 +147,7 @@ export class LightingRig {
   headlightsOn = true
   highBeam = false
   nightBlend = 0
-  private readonly sunDirection = new THREE.Vector3(0.35, 0.75, -0.4).normalize()
+  readonly sunDirection = new THREE.Vector3(0.35, 0.75, -0.4).normalize()
   private sunAzimuth = Math.atan2(0.35, -0.4)
   private readonly sunTarget = new THREE.Object3D()
   private readonly shadowRoot: THREE.Object3D
@@ -295,6 +295,8 @@ export class LightingRig {
     const targetAngle = this.highBeam ? 0.3 : 0.42
     for (const light of [this.headlightLeft, this.headlightRight]) {
       light.intensity += (targetIntensity - light.intensity) * Math.min(1, dt / 0.12)
+      // Skip the shadow camera as well as both spots once their light has faded.
+      light.visible = light.intensity > .01
       light.distance = targetDistance
       light.angle += (targetAngle - light.angle) * Math.min(1, dt / 0.12)
       light.target.position.y = 0.15 - acceleration * 0.05

@@ -3,7 +3,7 @@ import type { QualityTier } from "@/config"
 import { QUALITY } from "@/config"
 
 export class MirrorSystem {
-  private readonly renderer: THREE.WebGLRenderer
+  private readonly renderer: THREE.WebGLRenderer | import("three/webgpu").WebGPURenderer
   private readonly scene: THREE.Scene
   private readonly rig: THREE.Group
   private readonly leftQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
@@ -24,7 +24,7 @@ export class MirrorSystem {
   private lastRight = 0
 
   constructor(
-    renderer: THREE.WebGLRenderer,
+    renderer: THREE.WebGLRenderer | import("three/webgpu").WebGPURenderer,
     scene: THREE.Scene,
     rig: THREE.Group,
     leftQuad: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>,
@@ -97,16 +97,20 @@ export class MirrorSystem {
       this.lastLeft = now
       this.renderMirror(this.leftCamera, this.leftQuad, this.leftTarget, -1)
       this.leftFrames += 1
-      this.leftQuad.material.map = this.leftTarget.texture
-      this.leftQuad.material.color.set(0xffffff)
-      this.leftQuad.material.needsUpdate = true
+      if (this.leftQuad.material.map !== this.leftTarget.texture) {
+        this.leftQuad.material.map = this.leftTarget.texture
+        this.leftQuad.material.color.set(0xffffff)
+        this.leftQuad.material.needsUpdate = true
+      }
     } else if (now - this.lastRight >= interval) {
       this.lastRight = now
       this.renderMirror(this.rightCamera, this.rightQuad, this.rightTarget, 1)
       this.rightFrames += 1
-      this.rightQuad.material.map = this.rightTarget.texture
-      this.rightQuad.material.color.set(0xffffff)
-      this.rightQuad.material.needsUpdate = true
+      if (this.rightQuad.material.map !== this.rightTarget.texture) {
+        this.rightQuad.material.map = this.rightTarget.texture
+        this.rightQuad.material.color.set(0xffffff)
+        this.rightQuad.material.needsUpdate = true
+      }
     }
   }
 
@@ -144,14 +148,16 @@ export class MirrorSystem {
         }
       }
     }
-    const shadowAutoUpdate = this.renderer.shadowMap.autoUpdate
-    this.renderer.shadowMap.autoUpdate = false
+    const shadows = this.renderer.shadowMap
+    const shadowAutoUpdate = "autoUpdate" in shadows && shadows.autoUpdate
+    if ("autoUpdate" in shadows) shadows.autoUpdate = false
     try {
       this.renderer.setRenderTarget(target)
       this.renderer.render(this.scene, camera)
-      this.renderer.setRenderTarget(previousTarget)
+      if (this.renderer instanceof THREE.WebGLRenderer) this.renderer.setRenderTarget(previousTarget as THREE.WebGLRenderTarget | null)
+      else this.renderer.setRenderTarget(previousTarget)
     } finally {
-      this.renderer.shadowMap.autoUpdate = shadowAutoUpdate
+      if ("autoUpdate" in shadows) shadows.autoUpdate = shadowAutoUpdate
       for (const proxy of proxies) proxy.visible = false
       for (const entry of hidden.reverse()) entry.object.visible = entry.visible
       if (cabGroup) cabGroup.visible = cabVisible

@@ -1,15 +1,16 @@
+import type { NativeView } from "./native"
 import { route, insideTunnel, Trip, remaining, lengthMetres } from "./routes"
 import { preset } from "./preset"
 import { hash2 } from "@/sim/random"
 import { sceneryRandom } from "./preset"
 import * as THREE from "three"
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js"
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js"
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js"
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js"
-import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js"
-import { BokehPass } from "three/addons/postprocessing/BokehPass.js"
+import type { EffectComposer } from "three/addons/postprocessing/EffectComposer.js"
+
+import type { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
+
+import type { GTAOPass } from "three/addons/postprocessing/GTAOPass.js"
+import type { SMAAPass } from "three/addons/postprocessing/SMAAPass.js"
+import type { BokehPass } from "three/addons/postprocessing/BokehPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js"
 import { AudioEngine } from "@/audio/audioEngine"
 import { digitHorn, DIRECT_HORNS, type HornId } from "@/audio/horns"
@@ -22,7 +23,7 @@ import { AdaptivePixelRatio } from "./adaptivePixelRatio"
 import { World, type WorldSnapshot } from "@/sim/world"
 import { CabInterior } from "./cab"
 import { CameraController } from "./camera"
-import { FinishShader, MotionBlurShader } from "./postShaders"
+type Effects = typeof import("./glEffects")
 import { checkRendererSupport, type RendererSupport } from "./fallback"
 import { LightingRig } from "./lighting"
 import { loadPropSet } from "./gltfProps"
@@ -39,7 +40,7 @@ import { SignPool } from "./signs"
 import { SkyDome } from "./sky"
 import { ExternalStore } from "./store"
 import { TrafficRenderer } from "./trafficRenderer"
-import { buildTruck, setBlobShadowsEnabled, setVehicleLamps, updateVehicleWheels } from "./truckModel"
+import { buildLowTrafficVehicle, buildTruck, setBlobShadowsEnabled, setVehicleLamps, updateVehicleWheels } from "./truckModel"
 import { WindshieldRain } from "./windshield"
 
 declare global {
@@ -119,15 +120,17 @@ export class TruckEngine {
   readonly store = new ExternalStore<EngineUiState>(initialUiState())
   readonly world = new World()
   readonly audio = new AudioEngine()
-  private readonly renderer: THREE.WebGLRenderer
+  private readonly native?: NativeView
+  private readonly renderer: THREE.WebGLRenderer | NativeView["renderer"]
   private readonly scene: THREE.Scene
-  private readonly composer: EffectComposer
-  private readonly bloomPass: UnrealBloomPass
-  private readonly gtaoPass: GTAOPass
-  private readonly motionBlurPass: ShaderPass
-  private readonly bokehPass: BokehPass
-  private readonly smaaPass: SMAAPass
-  private readonly finishPass: ShaderPass
+  private readonly composer?: EffectComposer
+  private readonly bloomPass!: UnrealBloomPass
+  private readonly gtaoPass!: GTAOPass
+  private readonly motionBlurPass!: ShaderPass
+  private bokehPass?: BokehPass
+  private blurAllowed = false
+  private readonly smaaPass!: SMAAPass
+  private readonly finishPass!: ShaderPass
   private readonly worldGroup = new THREE.Group()
   private readonly rig = new THREE.Group()
   private readonly roadChunks: RoadChunks
@@ -205,8 +208,9 @@ export class TruckEngine {
   private propsLoaded = 0
   private propsFailed = 0
 
-  constructor(canvas: HTMLCanvasElement, radio: RadioController, rendererString: string) {
+  constructor(canvas: HTMLCanvasElement, radio: RadioController, rendererString: string, native?: NativeView, effects?: Effects) {
     this.canvas = canvas
+    this.native = native
     this.radio = radio
     this.latestSnapshot = this.world.snapshot(this.input)
     const captureParams = new URLSearchParams(window.location.search)
@@ -257,7 +261,9 @@ export class TruckEngine {
     }
     this.quality = new QualityManager(rendererString, window.location.href)
     this.quality.onTierChange = () => this.applyQuality()
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" })
+    const gl = native ? null : new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" })
+    this.renderer = native?.renderer ?? gl!
+    canvas.dataset.renderer = native ? "webgpu" : "webgl2"
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 0.82
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -265,12 +271,12 @@ export class TruckEngine {
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.info.autoReset = false
     this.scene = createScene()
-    this.scene.environment = createEnvironment(this.renderer)
+    if (gl) this.scene.environment = createEnvironment(gl)
     this.scene.environmentIntensity = 0.35
 
     this.cameraController = new CameraController(this.rig, this.world.road, window.innerWidth / Math.max(1, window.innerHeight))
     this.cameraController.setReducedMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-    this.roadChunks = new RoadChunks(this.world.road, this.renderer.capabilities.getMaxAnisotropy())
+    this.roadChunks = new RoadChunks(this.world.road, gl?.capabilities.getMaxAnisotropy() ?? 8)
     this.props = new RoadsideProps(this.world.road)
     this.signs = new SignPool(this.world.road)
     this.trafficRenderer = new TrafficRenderer(this.world.road, this.world.traffic.sameDirection.length, this.world.traffic.oncoming.length)
@@ -282,12 +288,15 @@ export class TruckEngine {
     this.props.mirrorExclusions.push(this.roadDust.mesh)
     this.scene.add(this.sky.group)
     this.playerTruck.visible = false
-    this.rig.add(this.playerTruck)
+    // The half-resolution occlusion buffer only needs the truck silhouette.
+    const truckHull = buildLowTrafficVehicle("player")
+    truckHull.visible = false
+    this.rig.add(this.playerTruck, truckHull)
     this.rig.add(this.cab.group)
     this.rig.add(this.particles.points)
     this.scene.add(this.rig)
     this.lighting = new LightingRig(this.scene, this.rig, this.scene)
-    requestAnimationFrame(() => requestAnimationFrame(() => loadHdriEnvironment(this.renderer, (environment) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => loadHdriEnvironment(gl, (environment) => {
       if (this.disposed) return
       this.scene.environment = environment.pmrem
       this.sky.setHdri(environment.texture)
@@ -305,90 +314,119 @@ export class TruckEngine {
     this.props.mirrorExclusions.push(...this.trafficRenderer.roots())
     this.cameraController.camera.add(this.windshieldRain.overlay)
 
-    const renderPass = new RenderPass(this.scene, this.cameraController.camera)
-    this.gtaoPass = new GTAOPass(this.scene, this.cameraController.camera, window.innerWidth, window.innerHeight)
-    this.gtaoPass.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1, thickness: 1, scale: 1, samples: 12 })
-    const gtaoSetSize = this.gtaoPass.setSize.bind(this.gtaoPass)
-    this.gtaoPass.setSize = (width: number, height: number) => gtaoSetSize(Math.ceil(width / 2), Math.ceil(height / 2))
-    const gtaoRender = this.gtaoPass.render.bind(this.gtaoPass)
-    this.gtaoPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
-      const hidden: THREE.Object3D[] = []
-      for (const object of [this.sky.group, this.lighting.beamLeft, this.lighting.beamRight, this.lighting.groundPool, this.lighting.beamDust.points, this.cab.group, this.windshieldRain.overlay, this.particles.points, this.ambientLife.group, this.signs.group, this.environmentFeatures.group]) {
-        if (object.visible) {
-          object.visible = false
-          hidden.push(object)
-        }
-      }
-      const trafficSwaps: Array<{ detailed: THREE.Object3D; low: THREE.Object3D }> = []
-      for (const object of this.trafficRenderer.roots()) {
-        if (object.userData.skipGtao && object.visible) {
-          object.visible = false
-          hidden.push(object)
-        } else if (object.visible) {
-          const detailed = object.children[0]
-          const low = object.children[1]
-          if (detailed?.visible && low) {
-            detailed.visible = false
-            low.visible = true
-            trafficSwaps.push({ detailed, low })
+    if (native) {
+      native.setup(this.scene, this.cameraController.camera, this.roadChunks, this.windshieldRain)
+    } else if (gl && effects) {
+      const { RenderPass, GTAOPass, EffectComposer, UnrealBloomPass, OutputPass, SMAAPass, MotionBlurShader, FinishShader } = effects
+      const renderPass = new RenderPass(this.scene, this.cameraController.camera)
+      this.gtaoPass = new GTAOPass(this.scene, this.cameraController.camera, window.innerWidth, window.innerHeight)
+      this.gtaoPass.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1, thickness: 1, scale: 1, samples: 12 })
+      const gtaoSetSize = this.gtaoPass.setSize.bind(this.gtaoPass)
+      this.gtaoPass.setSize = (width: number, height: number) => gtaoSetSize(Math.ceil(width / 2), Math.ceil(height / 2))
+      const gtaoRender = this.gtaoPass.render.bind(this.gtaoPass)
+      this.gtaoPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
+        const hidden: THREE.Object3D[] = []
+        for (const object of [this.sky.group, this.lighting.beamLeft, this.lighting.beamRight, this.lighting.groundPool, this.lighting.beamDust.points, this.cab.group, this.windshieldRain.overlay, this.particles.points, this.ambientLife.group, this.signs.group, this.environmentFeatures.group]) {
+          if (object.visible) {
+            object.visible = false
+            hidden.push(object)
           }
         }
+        const trafficSwaps: Array<{ detailed: THREE.Object3D; low: THREE.Object3D }> = []
+        if (this.playerTruck.visible) {
+          this.playerTruck.visible = false
+          truckHull.visible = true
+          trafficSwaps.push({ detailed: this.playerTruck, low: truckHull })
+        }
+        for (const object of this.trafficRenderer.roots()) {
+          if (object.userData.skipGtao && object.visible) {
+            object.visible = false
+            hidden.push(object)
+          } else if (object.visible) {
+            const detailed = object.children[0]
+            const low = object.children[1]
+            if (detailed?.visible && low) {
+              detailed.visible = false
+              low.visible = true
+              trafficSwaps.push({ detailed, low })
+            }
+          }
+        }
+        this.scene.traverseVisible((object) => {
+          if (!(object instanceof THREE.Mesh)) return
+          if (object.userData.skipGtao) {
+            object.visible = false
+            hidden.push(object)
+            return
+          }
+          const materials = Array.isArray(object.material) ? object.material : [object.material]
+          const additiveOrGlass = materials.some((material) => material.blending === THREE.AdditiveBlending || (material.transparent && material.depthWrite === false))
+          if (additiveOrGlass) {
+            object.visible = false
+            hidden.push(object)
+          }
+        })
+        const shadowAutoUpdate = renderer.shadowMap.autoUpdate
+        renderer.shadowMap.autoUpdate = false
+        try {
+          gtaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive)
+        } finally {
+          renderer.shadowMap.autoUpdate = shadowAutoUpdate
+          for (const swap of trafficSwaps) {
+            swap.detailed.visible = true
+            swap.low.visible = false
+          }
+          for (const object of hidden) object.visible = true
+        }
       }
-      this.scene.traverse((object) => {
-        if (!(object instanceof THREE.Mesh) || !object.visible || hidden.includes(object)) return
-        if (object.userData.skipGtao) {
-          object.visible = false
-          hidden.push(object)
-          return
-        }
-        const materials = Array.isArray(object.material) ? object.material : [object.material]
-        const additiveOrGlass = materials.some((material) => material.blending === THREE.AdditiveBlending || (material.transparent && material.depthWrite === false))
-        if (additiveOrGlass) {
-          object.visible = false
-          hidden.push(object)
-        }
-      })
-      const shadowAutoUpdate = renderer.shadowMap.autoUpdate
-      renderer.shadowMap.autoUpdate = false
-      try {
-        gtaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive)
-      } finally {
-        renderer.shadowMap.autoUpdate = shadowAutoUpdate
-        for (const swap of trafficSwaps) {
-          swap.detailed.visible = true
-          swap.low.visible = false
-        }
-        for (const object of hidden) object.visible = true
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.35, 0.5, 1.0)
+      // Bloom gathers broad highlights. Limit its pyramid independently of the main view.
+      const sizeBloom = this.bloomPass.setSize.bind(this.bloomPass)
+      this.bloomPass.setSize = (width, height) => {
+        const scale = Math.min(1, 1280 / width, 720 / height)
+        sizeBloom(Math.ceil(width * scale), Math.ceil(height * scale))
       }
-    }
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.35, 0.5, 1.0)
-    this.motionBlurPass = new ShaderPass(MotionBlurShader)
-    this.bokehPass = new BokehPass(this.scene, this.cameraController.camera, { focus: 18, aperture: 0.005, maxblur: 0.0035 })
-    const outputPass = new OutputPass()
-    this.smaaPass = new SMAAPass()
-    this.finishPass = new ShaderPass(FinishShader)
-    this.composer = new EffectComposer(this.renderer)
-    this.composer.addPass(renderPass)
-    this.composer.addPass(this.gtaoPass)
-    this.composer.addPass(this.windshieldRain.pass)
-    this.composer.addPass(this.bloomPass)
-    this.composer.addPass(this.motionBlurPass)
-    this.composer.addPass(this.bokehPass)
-    this.composer.addPass(outputPass)
-    this.composer.addPass(this.smaaPass)
-    this.composer.addPass(this.finishPass)
+      this.motionBlurPass = new ShaderPass(MotionBlurShader)
+      const outputPass = new OutputPass()
+      this.smaaPass = new SMAAPass()
+      this.finishPass = new ShaderPass(FinishShader)
+      this.composer = new EffectComposer(gl)
+      this.composer.addPass(renderPass)
+      this.composer.addPass(this.gtaoPass)
+      this.composer.addPass(this.windshieldRain.pass)
+      this.composer.addPass(this.bloomPass)
+      this.composer.addPass(this.motionBlurPass)
+      this.composer.addPass(outputPass)
+      this.composer.addPass(this.smaaPass)
+      this.composer.addPass(this.finishPass)
+      if (this.photoMode) {
+        void import("three/addons/postprocessing/BokehPass.js").then(({ BokehPass }) => {
+          if (this.disposed) return
+          this.bokehPass = new BokehPass(this.scene, this.cameraController.camera, { focus: 18, aperture: 0.005, maxblur: 0.0035 })
+          this.bokehPass.enabled = this.quality.settings.dof
+          this.composer?.insertPass(this.bokehPass, this.composer.passes.indexOf(outputPass))
+        })
+      }
 
+    }
     this.applyQuality()
-    this.resize()
+    this.canvas.dataset.weather = "webgl"
     if (preset === "rain-chase") this.toggleCamera()
     this.attachListeners()
     this.installDebugObject()
     this.scheduleGltfLoading()
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      void import("./monsoon").then(({ installMonsoon, decorateCab }) => {
+      void import("./monsoon").then(({ installMonsoon, decorateCab, fitCoachwork, loadCanopies }) => {
         if (this.disposed) return
+        if (this.quality.tier !== "low" && navigator.gpu && captureParams.get("webgpu") !== "0") {
+          void import("./weatherGpu").then(async ({ prepareWeather }) => {
+            if (await prepareWeather() && !this.disposed) this.canvas.dataset.weather = "webgpu"
+          }).catch(() => { /* The base sky stays active if the optional chunk is offline. */ })
+        }
+        if (this.quality.tier !== "low") loadCanopies(this.props.trees)
+        fitCoachwork([this.playerTruck, ...this.trafficRenderer.sameObjects, ...this.trafficRenderer.oncomingObjects], this.quality.tier !== "low")
         this.cab.updateHands = decorateCab(this.cab.group, this.cab.wheelGroup)
-        this.monsoon = installMonsoon(this.roadChunks, this.worldGroup, this.world.road)
+        this.monsoon = installMonsoon(this.roadChunks, this.worldGroup, this.world.road, this.native)
       })
     }))
     this.store.set({ softwareRenderer: this.quality.softwareRenderer, quality: this.quality.tier })
@@ -513,7 +551,10 @@ export class TruckEngine {
     this.canvas.removeEventListener("pointerdown", this.onPointerDown)
     window.removeEventListener("pointermove", this.onPointerMove)
     window.removeEventListener("pointerup", this.onPointerUp)
-    this.renderer.dispose()
+    for (const pass of this.composer?.passes ?? []) pass.dispose()
+    this.composer?.dispose()
+    if (this.native) this.native.dispose()
+    else this.renderer.dispose()
   }
 
   private attachListeners(): void {
@@ -547,7 +588,7 @@ export class TruckEngine {
     this.cameraController.camera.aspect = width / height
     this.cameraController.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height, false)
-    this.composer.setSize(width, height)
+    this.composer?.setSize(width, height)
   }
 
   private readonly onVisibilityChange = (): void => {
@@ -560,6 +601,7 @@ export class TruckEngine {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.target instanceof HTMLInputElement) return
     if (event.repeat && !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyA", "KeyD", "KeyS", "Space", "KeyH"].includes(event.code)) return
     this.inputActivity()
     if (!this.engineRunning || this.trip.arrived) return
@@ -707,12 +749,13 @@ export class TruckEngine {
   }
 
   private postPassNames(): string[] {
+    if (this.native) return this.native.passes
     const names = ["render"]
     if (this.gtaoPass.enabled) names.push("gtao")
     if (this.windshieldRain.pass.enabled) names.push("rain")
     if (this.bloomPass.enabled) names.push("bloom")
     if (this.motionBlurPass.enabled) names.push("motionBlur")
-    if (this.bokehPass.enabled) names.push("dof")
+    if (this.bokehPass?.enabled) names.push("dof")
     names.push("output")
     if (this.smaaPass.enabled) names.push("smaa")
     if (this.finishPass.enabled) names.push("finish")
@@ -756,13 +799,14 @@ export class TruckEngine {
     this.adaptiveRatio = new AdaptivePixelRatio(pixelRatioMin, pixelRatio, pixelRatio)
     this.currentPixelRatio = pixelRatio
     this.renderer.setPixelRatio(pixelRatio)
-    this.composer.setPixelRatio(pixelRatio)
+    this.composer?.setPixelRatio(pixelRatio)
     this.renderer.shadowMap.enabled = settings.shadowMap > 0
     this.lighting.configureSunShadows(settings.shadowMap)
     this.lighting.configureHeadlightShadows(settings.headlightShadows)
     this.lighting.configureDust(settings.particleCap >= 256 ? 150 : settings.particleCap > 0 ? 60 : 0)
     this.roadChunks.setNormalMapsEnabled(this.quality.tier !== "low")
     this.props.setDetailScale(this.quality.tier === "medium" ? 0.4 : 1)
+    this.blurAllowed = settings.motionBlur
     this.props.trees.tier = this.quality.tier
     this.trafficRenderer.detailRange = this.quality.tier === "low" ? 0 : this.quality.tier === "medium" ? 0.35 : 1
     this.props.trees.update(this.world.road, this.world.vehicle.s)
@@ -772,12 +816,13 @@ export class TruckEngine {
     setSwayEnabled(settings.sway)
     setBlobShadowsEnabled(this.playerTruck, settings.shadowMap === 0)
     for (const object of [...this.trafficRenderer.group.children]) if (object instanceof THREE.Group) setBlobShadowsEnabled(object, true)
-    this.bloomPass.enabled = settings.bloom
-    this.gtaoPass.enabled = settings.gtao
-    this.motionBlurPass.enabled = settings.motionBlur
-    this.bokehPass.enabled = settings.dof && this.photoMode
-    this.smaaPass.enabled = settings.smaa
-    this.finishPass.enabled = settings.finish
+    if (this.composer) {
+      this.bloomPass.enabled = settings.bloom
+      this.gtaoPass.enabled = settings.gtao
+      if (this.bokehPass) this.bokehPass.enabled = settings.dof
+      this.smaaPass.enabled = settings.smaa
+      this.finishPass.enabled = settings.finish
+    }
     this.windshieldRain.pass.enabled = this.quality.tier !== "low" && this.world.rain.activeCount() > 0
     this.windshieldRain.overlay.visible = this.quality.tier === "low" && this.world.rain.activeCount() > 0
     this.mirrors.fps = settings.mirrorFps
@@ -799,8 +844,10 @@ export class TruckEngine {
     const rawDt = (now - this.lastFrameTime) / 1000
     this.lastFrameTime = now
     const dt = step ?? (preset && !this.engineRunning ? 0 : Math.min(0.05, Math.max(0, rawDt)))
-    this.frameTimes.push(rawDt)
-    if (this.frameTimes.length > 1200) this.frameTimes.splice(0, this.frameTimes.length - 1200)
+    if (__H90_E2E__) {
+      this.frameTimes.push(rawDt)
+      if (this.frameTimes.length > 1200) this.frameTimes.shift()
+    }
 
     let stroke = false
     if (!this.paused) {
@@ -835,11 +882,10 @@ export class TruckEngine {
       if (Math.abs(nextRatio - this.currentPixelRatio) > 0.001) {
         this.currentPixelRatio = nextRatio
         this.renderer.setPixelRatio(nextRatio)
-        this.composer.setPixelRatio(nextRatio)
-        this.composer.setSize(window.innerWidth, window.innerHeight)
+        this.composer?.setPixelRatio(nextRatio)
       }
     }
-    this.quality.frame(dt, document.hidden, this.paused)
+    this.quality.frame(dt, document.hidden, this.paused, this.adaptiveRatio?.atFloor)
   }
 
   private renderFrame(dt: number, visualS: number, now: number): void {
@@ -859,7 +905,6 @@ export class TruckEngine {
       (dayFog.g * this.dayBlend + goldenFog.g * this.goldenBlend + nightFog.g * this.nightBlend) / fogTotal,
       (dayFog.b * this.dayBlend + goldenFog.b * this.goldenBlend + nightFog.b * this.nightBlend) / fogTotal
     )
-    this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color, this.wetness)
     this.monsoon?.(snapshot, this.wetness, this.dayBlend + .56 * this.goldenBlend, this.cameraController.mode === "chase", this.quality.settings.trafficCount)
     const wetTarget = this.input.rainOn ? 1 : 0
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 1.25)
@@ -909,6 +954,7 @@ export class TruckEngine {
     this.lighting.configureHeadlightShadows(this.quality.settings.headlightShadows && this.headlightsOn && darkEnoughForHeadlightShadows)
     this.lighting.update(dt, this.dayBlend, this.goldenBlend, this.nightBlend, this.wetness, snapshot.acceleration, now, snapshot.speed)
     this.lighting.updateSunShadowTarget(this.rig.position)
+    this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color, this.wetness, this.lighting.sunDirection, snapshot.time)
     for (let i = 0; i < 4; i += 1) {
       const source = this.props.lampPositions[i + 4]
       const target = this.pointLightPositions[i]
@@ -944,15 +990,17 @@ export class TruckEngine {
       this.indicatorLampOn ? this.indicator : "off",
       this.input.cruiseTarget * 3.6
     )
-    this.windshieldRain.update(dt, this.world.rain)
-    if (this.quality.tier === "low") {
+    if (this.cameraController.mode !== "chase") this.windshieldRain.update(dt, this.world.rain)
+    if (this.quality.tier === "low" || this.native) {
       this.windshieldRain.pass.enabled = false
-      this.windshieldRain.overlay.visible = this.world.rain.activeCount() > 0
+      this.windshieldRain.overlay.visible = !this.native && this.world.rain.activeCount() > 0
     } else {
       this.windshieldRain.overlay.visible = false
     }
+    this.native?.update(this.dayBlend, this.goldenBlend, this.wetness, snapshot.time, this.worldGroup.position,
+      this.blurAllowed && !this.cameraController.reducedMotion ? snapshot.speedKmh : 0, this.cameraController.mode === "driver", this.world.rain.activeCount() > 0)
     if (this.cameraController.mode === "chase") this.windshieldRain.pass.enabled = this.windshieldRain.overlay.visible = false
-    this.mirrors.update(now)
+    else this.mirrors.update(now)
     this.updateIndicators(snapshot)
 
     if (this.engineRunning) {
@@ -977,16 +1025,19 @@ export class TruckEngine {
       this.lastGearLabel = snapshot.gearLabel
     }
 
-    this.bloomPass.strength = 0.045 * this.dayBlend + (0.14 + this.nightBlend * 0.19) * (this.goldenBlend + this.nightBlend) + this.bloomPulse
-    this.bloomPass.threshold = 1.65 - this.nightBlend * 0.45
-    const speedT = Math.max(0, Math.min(1, snapshot.speed / 27.8))
-    this.motionBlurPass.uniforms.strength.value = snapshot.speedKmh < 70 ? 0 : Math.min(0.012, ((snapshot.speedKmh - 70) / 40) * 0.012)
-    this.motionBlurPass.uniforms.cabMask.value = this.cameraController.mode === "driver" ? 1 : 0
-    this.finishPass.uniforms.vignette.value = 0.16 + 0.1 * speedT
-    this.finishPass.uniforms.grain.value = this.cameraController.reducedMotion ? 0.005 : 0.012
-    this.finishPass.uniforms.wet.value = this.wetness
-    this.finishPass.uniforms.seed.value = now * 61.7
-    this.composer.render()
+    if (this.composer) {
+      this.bloomPass.strength = 0.045 * this.dayBlend + (0.14 + this.nightBlend * 0.19) * (this.goldenBlend + this.nightBlend) + this.bloomPulse
+      this.bloomPass.threshold = 1.65 - this.nightBlend * 0.45
+      const speedT = Math.max(0, Math.min(1, snapshot.speed / 27.8))
+      this.motionBlurPass.enabled = this.blurAllowed && snapshot.speedKmh > 70 && !this.cameraController.reducedMotion
+      this.motionBlurPass.uniforms.strength.value = Math.min(0.006, ((snapshot.speedKmh - 70) / 40) * 0.006)
+      this.motionBlurPass.uniforms.cabMask.value = this.cameraController.mode === "driver" ? 1 : 0
+      this.finishPass.uniforms.vignette.value = 0.12 + 0.05 * speedT
+      this.finishPass.uniforms.grain.value = this.cameraController.reducedMotion ? 0 : 0.006
+      this.finishPass.uniforms.wet.value = this.wetness
+      this.finishPass.uniforms.seed.value = now * 61.7
+      this.composer.render()
+    } else this.native?.render()
     this.updateStore(dt, snapshot, radioState)
   }
 
@@ -1078,10 +1129,11 @@ export class TruckEngine {
 
   private probeSample(includeMirror: boolean): { calls: number; triangles: number } {
     this.renderer.info.reset()
-    if (includeMirror) this.mirrors.renderProbe()
-    this.composer.render()
+    if (includeMirror && this.cab.group.visible) this.mirrors.renderProbe()
+    if (this.composer) this.composer.render()
+    else this.native?.render()
     return {
-      calls: this.renderer.info.render.calls,
+      calls: this.native?.renderer.info.render.drawCalls ?? this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
     }
   }
@@ -1100,7 +1152,7 @@ export class TruckEngine {
       })
     }
     const mirrorMode = this.mirrors.mode
-    const gtaoEnabled = this.gtaoPass.enabled
+    const gtaoEnabled = this.gtaoPass?.enabled
     const shadowMap = this.quality.settings.shadowMap
     const headlightShadows = this.quality.settings.headlightShadows
     try {
@@ -1108,7 +1160,7 @@ export class TruckEngine {
       this.mirrors.setMode("off")
       const withoutMirrors = this.probeSample(false)
 
-      this.gtaoPass.enabled = false
+      if (this.gtaoPass) this.gtaoPass.enabled = false
       const withoutGtao = this.probeSample(false)
 
       this.lighting.configureSunShadows(0)
@@ -1156,7 +1208,7 @@ export class TruckEngine {
       for (const restore of hiddenRestores.reverse()) restore()
       this.lighting.configureSunShadows(shadowMap)
       this.lighting.configureHeadlightShadows(headlightShadows)
-      this.gtaoPass.enabled = gtaoEnabled
+      if (this.gtaoPass) this.gtaoPass.enabled = gtaoEnabled
       this.mirrors.setMode(mirrorMode)
       this.renderer.info.reset()
     }
@@ -1209,7 +1261,7 @@ export class TruckEngine {
       },
       get metrics() {
         const { render, memory } = engine.renderer.info
-        return { calls: render.calls, triangles: render.triangles, textures: memory.textures, ms: (engine.frameTimes.at(-1) ?? 0) * 1000 }
+        return { calls: "drawCalls" in render ? render.drawCalls : render.calls, triangles: render.triangles, textures: memory.textures, ms: (engine.frameTimes.at(-1) ?? 0) * 1000 }
       },
       get speed() {
         return engine.world.vehicle.v
@@ -1440,8 +1492,8 @@ export class TruckEngine {
         engine.frameTimes = []
       },
       setDebugFeature(name: "gtao" | "motionBlur" | "shadows" | "particles", enabled: boolean) {
-        if (name === "gtao") engine.gtaoPass.enabled = enabled && engine.quality.settings.gtao
-        else if (name === "motionBlur") engine.motionBlurPass.enabled = enabled && engine.quality.settings.motionBlur
+        if (name === "gtao" && engine.gtaoPass) engine.gtaoPass.enabled = enabled && engine.quality.settings.gtao
+        else if (name === "motionBlur") engine.blurAllowed = enabled && engine.quality.settings.motionBlur
         else if (name === "shadows") {
           engine.lighting.configureSunShadows(enabled ? engine.quality.settings.shadowMap : 0)
           engine.lighting.configureHeadlightShadows(enabled && engine.quality.settings.headlightShadows)
@@ -1453,8 +1505,9 @@ export class TruckEngine {
   }
 }
 
-export function createTruckEngine(canvas: HTMLCanvasElement, radio: RadioController): { engine: TruckEngine | null; support: RendererSupport } {
+export function createTruckEngine(canvas: HTMLCanvasElement, radio: RadioController, native: NativeView | undefined, effects: Effects | undefined): { engine: TruckEngine | null; support: RendererSupport } {
+  if (native) return { engine: new TruckEngine(canvas, radio, "WebGPU", native), support: { webgpu:true, webgl2:false, rendererString:"WebGPU" } }
   const support = checkRendererSupport(canvas)
   if (!support.webgl2) return { engine: null, support }
-  return { engine: new TruckEngine(canvas, radio, support.rendererString), support }
+  return { engine: new TruckEngine(canvas, radio, support.rendererString, undefined, effects), support }
 }
