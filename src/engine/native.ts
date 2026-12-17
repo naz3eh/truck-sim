@@ -1,5 +1,5 @@
 import * as T from "three/webgpu"
-import { attribute, cameraPosition, color, float, materialColor, mix, normalWorld, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from "three/tsl"
+import { pass, screenUV, attribute, cameraPosition, color, float, materialColor, mix, normalWorld, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from "three/tsl"
 import type { RoadChunks } from "./roadChunks"
 import type { WindshieldRain } from "./windshield"
 import { route } from "./routes"
@@ -16,7 +16,13 @@ export async function openGPU(canvas: HTMLCanvasElement) {
 }
 
 export class NativeView {
-  readonly passes = ["render","msaa","output"]
+  private readonly speed = uniform(0)
+  private readonly driver = uniform(0)
+  private frame!: ReturnType<typeof pass>
+  private blur!: T.RenderPipeline
+  get passes() {
+    return this.speed.value > 0 ? ["render","msaa","motionBlur","output"] : ["render","msaa","output"]
+  }
   private scene!: T.Scene
   private camera!: T.PerspectiveCamera
   private readonly day = uniform(1)
@@ -32,6 +38,14 @@ export class NativeView {
   setup(scene:T.Scene, camera:T.PerspectiveCamera, road:RoadChunks, rain:WindshieldRain) {
     this.scene = scene
     this.camera = camera
+    this.frame = pass(scene,camera)
+    const source = this.frame.getTextureNode()
+    const radial = screenUV.sub(vec2(.5,.48))
+    const mask = smoothstep(.55,.72,screenUV.y).max(smoothstep(.34,.44,radial.x.abs()))
+    const offset = radial.mul(this.speed).mul(mask.mul(this.driver).oneMinus())
+    const blurred = source.mul(.4).add(source.sample(screenUV.add(offset)).mul(.3))
+      .add(source.sample(screenUV.sub(offset)).mul(.3))
+    this.blur = new T.RenderPipeline(this.renderer, blurred)
     rain.overlay.renderOrder = 100
     const adapt = (object:T.Object3D) => {
       if (!(object instanceof T.Mesh || object instanceof T.Points) || !(object.material instanceof T.ShaderMaterial)) return
@@ -131,7 +145,9 @@ export class NativeView {
     })
   }
 
-  update(day:number,golden:number,wet:number,seconds:number,origin:T.Vector3) {
+  update(day:number,golden:number,wet:number,seconds:number,origin:T.Vector3,kmh:number,driver:boolean) {
+    this.speed.value = Math.max(0,Math.min(.006,(kmh-70)*.00015))
+    this.driver.value = Number(driver)
     this.origin.value.copy(origin)
     this.day.value = day
     this.golden.value = golden
@@ -141,10 +157,13 @@ export class NativeView {
   }
 
   render() {
-    this.renderer.render(this.scene,this.camera)
+    if (this.speed.value > 0) this.blur.render()
+    else this.renderer.render(this.scene,this.camera)
   }
 
   dispose() {
+    this.blur.dispose()
+    this.frame.dispose()
     this.updates.length = 0
   }
 }

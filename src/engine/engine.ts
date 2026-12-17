@@ -806,6 +806,7 @@ export class TruckEngine {
     this.lighting.configureDust(settings.particleCap >= 256 ? 150 : settings.particleCap > 0 ? 60 : 0)
     this.roadChunks.setNormalMapsEnabled(this.quality.tier !== "low")
     this.props.setDetailScale(this.quality.tier === "medium" ? 0.4 : 1)
+    this.blurAllowed = settings.motionBlur
     this.props.trees.tier = this.quality.tier
     this.trafficRenderer.detailRange = this.quality.tier === "low" ? 0 : this.quality.tier === "medium" ? 0.35 : 1
     this.props.trees.update(this.world.road, this.world.vehicle.s)
@@ -818,7 +819,6 @@ export class TruckEngine {
     if (this.composer) {
       this.bloomPass.enabled = settings.bloom
       this.gtaoPass.enabled = settings.gtao
-      this.blurAllowed = settings.motionBlur
       if (this.bokehPass) this.bokehPass.enabled = settings.dof
       this.smaaPass.enabled = settings.smaa
       this.finishPass.enabled = settings.finish
@@ -997,7 +997,8 @@ export class TruckEngine {
     } else {
       this.windshieldRain.overlay.visible = false
     }
-    this.native?.update(this.dayBlend, this.goldenBlend, this.wetness, snapshot.time, this.worldGroup.position)
+    this.native?.update(this.dayBlend, this.goldenBlend, this.wetness, snapshot.time, this.worldGroup.position,
+      this.blurAllowed && !this.cameraController.reducedMotion ? snapshot.speedKmh : 0, this.cameraController.mode === "driver")
     if (this.cameraController.mode === "chase") this.windshieldRain.pass.enabled = this.windshieldRain.overlay.visible = false
     else this.mirrors.update(now)
     this.updateIndicators(snapshot)
