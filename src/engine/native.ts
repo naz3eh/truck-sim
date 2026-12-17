@@ -48,6 +48,22 @@ export class NativeView {
     this.blur = new T.RenderPipeline(this.renderer, blurred)
     rain.overlay.renderOrder = 100
     const adapt = (object:T.Object3D) => {
+      if (object instanceof T.Mesh && object.userData.facades) {
+        const finish = new T.MeshStandardNodeMaterial({vertexColors:true,roughness:.86})
+        const wall = vec2(positionLocal.x.add(positionLocal.z),positionLocal.y)
+        const paint = texture(weatherMap,wall.mul(vec2(.16,.052)))
+        const base = smoothstep(.1,1.6,wall.y.add(paint.a.mul(.5)))
+        finish.colorNode = materialColor.rgb.mul(base.mul(.52).add(.48)).mul(paint.b.mul(.28).add(.81))
+        const pane = attribute("color","vec3").sub(color(0x243335).rgb).length().lessThan(.004)
+        const room = wall.div(3).floor().dot(vec2(36,72)).sin().mul(487).fract()
+        const light = this.day.add(this.golden.mul(.65)).oneMinus().clamp(0,1).pow(3)
+        const blind = wall.y.mul(35).sin().mul(.19).add(.78)
+        finish.emissiveNode = vec3(.93,.48,.16).mul(blind).mul(light).mul(float(pane))
+          .mul(smoothstep(.31,.33,room)).mul(smoothstep(.65,.8,wall.y))
+        object.material.dispose()
+        object.material = finish
+        return
+      }
       if (!(object instanceof T.Mesh || object instanceof T.Points) || !(object.material instanceof T.ShaderMaterial)) return
       const original = object.material
       const u = original.uniforms

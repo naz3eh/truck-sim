@@ -118,7 +118,15 @@ export function settlement(index:number, urban:boolean) {
     if(feature || !urban) veranda(row,x,z,depth,accent)
     z-=depth+5+random()*9+(workshop ? 4 : 0)
   }
-  return row.mesh()
+  const mesh = row.mesh()
+  // Project in metres so the plaster scale stays constant across storeys.
+  const {position,normal,uv} = mesh.geometry.attributes
+  for (let i=0;i<position.count;i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
+    if (Math.abs(normal.getY(i))>.7) uv.setXY(i,x/5,z/5)
+    else uv.setXY(i,(Math.abs(normal.getX(i))>.7 ? z : x)/5,y/5)
+  }
+  return mesh
 }
 
 export function neighbourhoods(weather: THREE.Vector4) {
@@ -135,6 +143,23 @@ export function neighbourhoods(weather: THREE.Vector4) {
   sites.push(end-18)
   const houses=settlement(0,true)
   houses.receiveShadow = true
+  houses.userData.facades = true
+  const loader = new THREE.TextureLoader()
+  for (const layer of ["diff","nor_gl"]) {
+    loader.load("/textures/plaster_"+layer+".webp", map=>{
+      map.wrapS = map.wrapT = THREE.RepeatWrapping
+      const material = houses.material
+      if (layer==="diff") {
+        map.colorSpace = THREE.SRGBColorSpace
+        material.map = map
+        material.color.setRGB(2.05,2.15,2.2)
+      } else {
+        material.normalMap = map
+        material.normalScale.setScalar(.68)
+      }
+      material.needsUpdate = true
+    })
+  }
   houses.material.onBeforeCompile = shader => {
     shader.uniforms.weather = {value:weather}
     shader.uniforms.patina = {value:weatherMap}

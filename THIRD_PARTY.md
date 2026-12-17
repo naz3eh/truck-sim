@@ -46,3 +46,5 @@ The Barlow Condensed license text is distributed as `public/fonts/OFL-barlow-con
 [Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Island Tree 02](https://polyhaven.com/a/island_tree_02) by Rico Cilliers and Rob Tuytel, [CC0](https://polyhaven.com/license). The local WebP atlases are orthographic renders of the prepared models, generated with `node scripts/bake-canopies.mjs` from the source folders under `model-src`.
 
 The cargo cover uses a 512 px WebP normal map derived from [Fabric Pattern 07](https://polyhaven.com/a/fabric_pattern_07) by Poly Haven, [CC0](https://polyhaven.com/license).
+
+Roadside walls use 512 px WebP albedo and normal maps derived from [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) by Poly Haven, [CC0](https://polyhaven.com/license).
