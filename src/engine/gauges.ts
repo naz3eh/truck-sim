@@ -3,15 +3,19 @@ import * as THREE from "three"
 function drawGauge(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, max: number, ticks: number, redFrom: number | null): void {
   ctx.save()
   ctx.translate(cx, cy)
-  ctx.fillStyle = "#071008"
+  const enamel = ctx.createRadialGradient(0, 28, 9, 0, 0, radius)
+  enamel.addColorStop(0, "#29322c")
+  enamel.addColorStop(.86, "#101815")
+  enamel.addColorStop(1, "#040706")
+  ctx.fillStyle = enamel
   ctx.beginPath()
   ctx.arc(0, 0, radius, 0, Math.PI * 2)
   ctx.fill()
   ctx.strokeStyle = "#283828"
   ctx.lineWidth = 5
   ctx.stroke()
-  const start = Math.PI * 0.78
-  const end = Math.PI * 2.22
+  const start = angleFor(0, max)
+  const end = angleFor(max, max)
   if (redFrom !== null) {
     ctx.strokeStyle = "#9c1f2f"
     ctx.lineWidth = 8
@@ -21,12 +25,12 @@ function drawGauge(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius
   }
   ctx.strokeStyle = "#d5f2d7"
   ctx.fillStyle = "#d5f2d7"
-  ctx.font = '700 16px "Geist Variable", sans-serif'
+  ctx.font = max === 120 ? "bold 16px sans-serif" : "bold 13px sans-serif"
   ctx.textAlign = "center"
   ctx.textBaseline = "middle"
   for (let i = 0; i <= ticks; i += 1) {
     const value = (i / ticks) * max
-    const angle = start + (i / ticks) * (end - start)
+    const angle = angleFor(value, max)
     const major = max <= 120 ? value % 20 === 0 : value % 500 === 0
     const inner = radius - (major ? 18 : 11)
     ctx.lineWidth = major ? 3 : 1.5
@@ -36,10 +40,41 @@ function drawGauge(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius
     ctx.stroke()
     if (major) ctx.fillText(`${Math.round(value)}`, Math.cos(angle) * (radius - 34), Math.sin(angle) * (radius - 34))
   }
+  ctx.font = "bold 14px sans-serif"
+  ctx.fillStyle = "#c6c6ad"
+  ctx.fillText(max === 120 ? "km/h" : "rpm", 0, 42)
+  const glass = ctx.createLinearGradient(0, -radius, 0, 0)
+  glass.addColorStop(0, "rgba(192,218,242,.18)")
+  glass.addColorStop(1, "rgba(192,218,242,0)")
+  ctx.fillStyle = glass
+  ctx.beginPath()
+  ctx.arc(0,0,radius-4,Math.PI,Math.PI*2)
+  ctx.fill()
   ctx.restore()
 }
 
-function angleFor(value: number, max: number): number {
+function drawPointer(ctx: CanvasRenderingContext2D, x: number, angle: number) {
+  ctx.save()
+  ctx.translate(x, 128)
+  ctx.rotate(angle)
+  // Tick angles start on the positive X axis, so the unrotated tip points right.
+  ctx.fillStyle = "#ff763c"
+  ctx.beginPath()
+  ctx.moveTo(-17, -4)
+  ctx.lineTo(87, 0)
+  ctx.lineTo(-17, 4)
+  ctx.closePath()
+  ctx.fill()
+  for (const [radius, paint] of [[10,"#bbb198"],[8,"#211f1c"],[3,"#59554a"]] as const) {
+    ctx.fillStyle = paint
+    ctx.beginPath()
+    ctx.arc(0,0,radius,0,Math.PI*2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+export function angleFor(value: number, max: number): number {
   return Math.PI * 0.78 + Math.max(0, Math.min(1, value / max)) * Math.PI * 1.44
 }
 
@@ -66,7 +101,7 @@ export class GaugeCluster {
     face.fillStyle = shade
     face.fillRect(0, 0, 512, 256)
     drawGauge(face, 132, 128, 104, 120, 24, null)
-    drawGauge(face, 378, 128, 104, 3000, 6, 2400)
+    drawGauge(face, 378, 128, 104, 3000, 30, 2400)
     this.texture = new THREE.CanvasTexture(this.canvas)
     this.texture.colorSpace = THREE.SRGBColorSpace
     this.draw(0, 700, 0, "A1", false, true, true, true, "off", 0)
@@ -88,45 +123,20 @@ export class GaugeCluster {
     const ctx = this.canvas.getContext("2d")
     if (!ctx) return
     ctx.drawImage(this.face, 0, 0)
-    ctx.save()
-    ctx.translate(132, 128)
-    ctx.rotate(angleFor(speed, 120))
-    ctx.fillStyle = "#f4fff3"
-    ctx.shadowColor = "#001100"
-    ctx.shadowBlur = 4
-    ctx.beginPath()
-    ctx.moveTo(-4, 8)
-    ctx.lineTo(0, -82)
-    ctx.lineTo(4, 8)
-    ctx.closePath()
-    ctx.fill()
-    ctx.restore()
-    ctx.save()
-    ctx.translate(378, 128)
-    ctx.rotate(angleFor(rpm, 3000))
-    ctx.fillStyle = "#f4fff3"
-    ctx.beginPath()
-    ctx.moveTo(-4, 8)
-    ctx.lineTo(0, -82)
-    ctx.lineTo(4, 8)
-    ctx.closePath()
-    ctx.fill()
-    ctx.restore()
-    ctx.fillStyle = "#091207"
-    ctx.fillRect(205, 68, 102, 42)
-    ctx.strokeStyle = "#274327"
-    ctx.strokeRect(205, 68, 102, 42)
-    ctx.fillStyle = "#dff9d8"
-    ctx.font = '700 24px "Geist Variable", monospace'
+    drawPointer(ctx,132,angleFor(speed,120))
+    drawPointer(ctx,378,angleFor(rpm,3000))
     ctx.textAlign = "center"
-    ctx.fillText(tripKm.toFixed(1), 256, 96)
-    ctx.fillStyle = "#091207"
-    ctx.fillRect(214, 126, 84, 48)
-    ctx.strokeStyle = "#274327"
-    ctx.strokeRect(214, 126, 84, 48)
+    ctx.textBaseline = "middle"
+    // Keep the full needle sweep clear of the trip counter and gear window.
+    ctx.fillStyle = "#080e08"
+    ctx.fillRect(230,54,52,22)
+    ctx.fillRect(241,80,30,27)
+    ctx.fillStyle = "#dff9d8"
+    ctx.font = "bold 16px monospace"
+    ctx.fillText(tripKm.toFixed(1),256,66,50)
     ctx.fillStyle = "#ffbf5f"
-    ctx.font = '700 34px "Geist Variable", sans-serif'
-    ctx.fillText(gear, 256, 153)
+    ctx.font = "bold 22px sans-serif"
+    ctx.fillText(gear,256,94,28)
     const blinkOn = indicator !== "off" && performance.now() / 1000 % 0.66 < 0.33
     const arrow = (x: number, direction: -1 | 1, on: boolean) => {
       ctx.fillStyle = on ? "#43e66f" : "#172017"
