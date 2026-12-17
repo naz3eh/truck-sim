@@ -129,3 +129,16 @@ describe("radio state machine", () => {
     expect(volume.effects).toEqual([{ type: "volume", volume: 62 }])
   })
 })
+
+it("plays a request once and preserves the shuffled route order", () => {
+  const route = started()
+  const id = "nOAZPu20PFY"
+  const request = apply(route, { type: "request", id, now: 2 })
+  expect(request.effects).toEqual([{ type: "load", videoId: id }])
+  const ended = apply(request.state, { type: "playerState", state: "ended", now: 12 })
+  expect(currentVideoId(ended.state)).toBe(TRACKS[1].primaryId)
+  expect(ended.state.order).toEqual(route.order)
+  const failed = apply(request.state, { type: "error", code: 150, now: 3 })
+  expect(currentVideoId(failed.state)).toBe(currentVideoId(route))
+  expect(failed.state.request).toBeUndefined()
+})

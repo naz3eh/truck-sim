@@ -1,3 +1,4 @@
+import { weatherMap } from "./weatherMap"
 import { route } from "./routes"
 import * as THREE from "three"
 import { hash2, mulberry32 } from "@/sim/random"
@@ -39,6 +40,10 @@ export class SkyDome {
         zenithColor: { value: DAY_ZENITH.clone() },
         cloud: { value: new THREE.Vector2() },
         dayBlend: { value: 1 },
+        sun: { value: new THREE.Vector3() },
+        sunset: { value: 0 },
+        atmosphere: { value: weatherMap },
+        drift: { value: 0 },
         hdriMap: { value: blankTexture() },
         hdriReady: { value: 0 },
       },
@@ -55,7 +60,11 @@ export class SkyDome {
         uniform vec3 zenithColor;
         uniform vec2 cloud;
         uniform float dayBlend;
+        uniform vec3 sun;
+        uniform float sunset;
         uniform sampler2D hdriMap;
+        uniform sampler2D atmosphere;
+        uniform float drift;
         uniform float hdriReady;
         varying vec3 vDirection;
         void main() {
@@ -68,9 +77,24 @@ export class SkyDome {
           vec3 daySky = mix(procedural, hdri, hdriReady * smoothstep(0.0, 0.19, h));
           ${route.terrain === "ridge" ? "daySky = mix(daySky,vec3(.95,.81,.62),.36*(1.-h));" : ""}
           ${route.terrain === "fields" ? "daySky *= vec3(.81,.95,1.15);" : ""}
-          float veil = .85 - .62*h + .09*min(1.,hdri.g);
-          vec3 grey = vec3(.84,.91,1.) * veil * cloud.y;
-          gl_FragColor = vec4(mix(mix(procedural,daySky,dayBlend),grey,cloud.x),1.);
+          // Keep the HDR cloud shapes in the storm and sunset palettes.
+          float detail = hdriReady * smoothstep(.01,.16,h);
+          float relief = (hdri.g / (.42 + hdri.g) - .5) * detail;
+          float angle = max(0., 1. - dot(dir,sun));
+          vec3 dusk = procedural * (1. + relief * 1.25);
+          dusk += vec3(1.,.48,.14) * (1.2 + relief) / (1. + angle*22.);
+          dusk += vec3(7.,4.,1.8) * (1. - smoothstep(.000016,.000055,angle));
+          vec3 sky = mix(procedural,daySky,dayBlend) + (dusk-procedural)*sunset;
+          float veil = .91 - .65*h + relief*.95;
+          vec3 grey = vec3(.79,.87,.99) * veil * cloud.y;
+          vec2 ground = dir.xz * (.12 / (.085+h)) + vec2(drift,0.);
+          vec2 vapour = texture2D(atmosphere,ground).rg;
+          float opacity = vapour.r * smoothstep(.025,.19,h);
+          vec3 scatter = mix(vec3(.55,.63,.76),vec3(1.28,1.25,1.2),vapour.g);
+          scatter *= mix(vec3(1.),vec3(1.,.52,.26),sunset);
+          sky = mix(sky,scatter*cloud.y,opacity*.56);
+          grey *= 1. + opacity * (vapour.g-.56)*.8;
+          gl_FragColor = vec4(mix(sky,grey,cloud.x),1.);
         }
       `,
     })
@@ -110,6 +134,7 @@ export class SkyDome {
     const segments = 640
     const positions = new Float32Array((segments + 1) * 2 * 3)
     const indices: number[] = []
+    const colours: number[] = []
     for (let i = 0; i <= segments; i += 1) {
       const angle = (i / segments) * Math.PI * 2
       const crest = (span: number) => {
@@ -118,6 +143,9 @@ export class SkyDome {
           THREE.MathUtils.smoothstep(i % span / span, 0.22, 0.78))
       }
       const top = height * (0.63 + 0.35 * crest(32) + 0.09 * crest(8) + 0.025 * hash2(i % segments, seed))
+      // Haze accumulates at the foot of the hills, with darker folds at the crest.
+      const shade = 0.64 + .27 * crest(8) + .13 * crest(32)
+      colours.push(1,1,1, shade, shade, shade)
       const x = Math.cos(angle) * radius
       const z = Math.sin(angle) * radius
       positions[i * 6] = x
@@ -134,14 +162,18 @@ export class SkyDome {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3))
     geometry.setIndex(indices)
-    const material = new THREE.MeshBasicMaterial({ color: day, fog: false, side: THREE.BackSide })
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3))
+    const material = new THREE.MeshBasicMaterial({ color: day, vertexColors: true, fog: false, side: THREE.BackSide })
     this.ridges.push({ material, k, day: new THREE.Color(day), golden: new THREE.Color(golden), night: new THREE.Color(night) })
     const mesh = new THREE.Mesh(geometry, material)
     mesh.renderOrder = -8
     this.group.add(mesh)
   }
 
-  update(nightBlend: number, goldenBlend = 0, dayBlend = 0, fogColor?: THREE.Color, wet = 0): void {
+  update(nightBlend: number, goldenBlend = 0, dayBlend = 0, fogColor?: THREE.Color, wet = 0, sun?: THREE.Vector3, seconds = 0): void {
+    this.material.uniforms.drift.value = seconds * .0018
+    if (sun) this.material.uniforms.sun.value.copy(sun)
+    this.material.uniforms.sunset.value = goldenBlend
     this.material.uniforms.cloud.value.set(wet, dayBlend + .5*goldenBlend + .012*nightBlend)
     this.blend = nightBlend
     const total = Math.max(0.001, nightBlend + goldenBlend + dayBlend)

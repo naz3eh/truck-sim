@@ -48,6 +48,8 @@ export class WindshieldRain {
     this.canvas.width = 512
     this.canvas.height = 256
     this.texture = new THREE.CanvasTexture(this.canvas)
+    this.texture.generateMipmaps = false
+    this.texture.minFilter = THREE.LinearFilter
     this.pass = new ShaderPass(RainShader)
     this.pass.uniforms.tDrops.value = this.texture
     this.pass.enabled = false
@@ -63,6 +65,10 @@ export class WindshieldRain {
     this.accumulator += dt
     if (!force && this.accumulator < 1 / 30) return
     this.accumulator = 0
+    if (!rain.activeCount()) {
+      this.pass.enabled = this.overlay.visible = false
+      return
+    }
     const ctx = this.canvas.getContext("2d")
     if (!ctx) return
     ctx.clearRect(0, 0, 512, 256)
@@ -90,8 +96,7 @@ export class WindshieldRain {
       }
     }
     this.texture.needsUpdate = true
-    const active = rain.activeCount() > 0
-    this.pass.enabled = active
-    this.overlay.visible = active && this.overlay.parent !== null
+    this.pass.enabled = true
+    this.overlay.visible = this.overlay.parent !== null
   }
 }

@@ -9,7 +9,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js"
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js"
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js"
-import { BokehPass } from "three/addons/postprocessing/BokehPass.js"
+import type { BokehPass } from "three/addons/postprocessing/BokehPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js"
 import { AudioEngine } from "@/audio/audioEngine"
 import { digitHorn, DIRECT_HORNS, type HornId } from "@/audio/horns"
@@ -39,7 +39,7 @@ import { SignPool } from "./signs"
 import { SkyDome } from "./sky"
 import { ExternalStore } from "./store"
 import { TrafficRenderer } from "./trafficRenderer"
-import { buildTruck, setBlobShadowsEnabled, setVehicleLamps, updateVehicleWheels } from "./truckModel"
+import { buildLowTrafficVehicle, buildTruck, setBlobShadowsEnabled, setVehicleLamps, updateVehicleWheels } from "./truckModel"
 import { WindshieldRain } from "./windshield"
 
 declare global {
@@ -125,7 +125,8 @@ export class TruckEngine {
   private readonly bloomPass: UnrealBloomPass
   private readonly gtaoPass: GTAOPass
   private readonly motionBlurPass: ShaderPass
-  private readonly bokehPass: BokehPass
+  private bokehPass?: BokehPass
+  private blurAllowed = false
   private readonly smaaPass: SMAAPass
   private readonly finishPass: ShaderPass
   private readonly worldGroup = new THREE.Group()
@@ -282,7 +283,10 @@ export class TruckEngine {
     this.props.mirrorExclusions.push(this.roadDust.mesh)
     this.scene.add(this.sky.group)
     this.playerTruck.visible = false
-    this.rig.add(this.playerTruck)
+    // The half-resolution occlusion buffer only needs the truck silhouette.
+    const truckHull = buildLowTrafficVehicle("player")
+    truckHull.visible = false
+    this.rig.add(this.playerTruck, truckHull)
     this.rig.add(this.cab.group)
     this.rig.add(this.particles.points)
     this.scene.add(this.rig)
@@ -320,6 +324,11 @@ export class TruckEngine {
         }
       }
       const trafficSwaps: Array<{ detailed: THREE.Object3D; low: THREE.Object3D }> = []
+      if (this.playerTruck.visible) {
+        this.playerTruck.visible = false
+        truckHull.visible = true
+        trafficSwaps.push({ detailed: this.playerTruck, low: truckHull })
+      }
       for (const object of this.trafficRenderer.roots()) {
         if (object.userData.skipGtao && object.visible) {
           object.visible = false
@@ -334,8 +343,8 @@ export class TruckEngine {
           }
         }
       }
-      this.scene.traverse((object) => {
-        if (!(object instanceof THREE.Mesh) || !object.visible || hidden.includes(object)) return
+      this.scene.traverseVisible((object) => {
+        if (!(object instanceof THREE.Mesh)) return
         if (object.userData.skipGtao) {
           object.visible = false
           hidden.push(object)
@@ -362,8 +371,13 @@ export class TruckEngine {
       }
     }
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.35, 0.5, 1.0)
+    // Bloom gathers broad highlights. Limit its pyramid independently of the main view.
+    const sizeBloom = this.bloomPass.setSize.bind(this.bloomPass)
+    this.bloomPass.setSize = (width, height) => {
+      const scale = Math.min(1, 1280 / width, 720 / height)
+      sizeBloom(Math.ceil(width * scale), Math.ceil(height * scale))
+    }
     this.motionBlurPass = new ShaderPass(MotionBlurShader)
-    this.bokehPass = new BokehPass(this.scene, this.cameraController.camera, { focus: 18, aperture: 0.005, maxblur: 0.0035 })
     const outputPass = new OutputPass()
     this.smaaPass = new SMAAPass()
     this.finishPass = new ShaderPass(FinishShader)
@@ -373,20 +387,33 @@ export class TruckEngine {
     this.composer.addPass(this.windshieldRain.pass)
     this.composer.addPass(this.bloomPass)
     this.composer.addPass(this.motionBlurPass)
-    this.composer.addPass(this.bokehPass)
     this.composer.addPass(outputPass)
     this.composer.addPass(this.smaaPass)
     this.composer.addPass(this.finishPass)
+    if (this.photoMode) {
+      void import("three/addons/postprocessing/BokehPass.js").then(({ BokehPass }) => {
+        if (this.disposed) return
+        this.bokehPass = new BokehPass(this.scene, this.cameraController.camera, { focus: 18, aperture: 0.005, maxblur: 0.0035 })
+        this.bokehPass.enabled = this.quality.settings.dof
+        this.composer.insertPass(this.bokehPass, this.composer.passes.indexOf(outputPass))
+      })
+    }
 
     this.applyQuality()
-    this.resize()
+    this.canvas.dataset.weather = "webgl"
     if (preset === "rain-chase") this.toggleCamera()
     this.attachListeners()
     this.installDebugObject()
     this.scheduleGltfLoading()
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      void import("./monsoon").then(({ installMonsoon, decorateCab }) => {
+      void import("./monsoon").then(({ installMonsoon, decorateCab, fitCoachwork }) => {
         if (this.disposed) return
+        if (this.quality.tier !== "low" && navigator.gpu && captureParams.get("webgpu") !== "0") {
+          void import("./weatherGpu").then(async ({ prepareWeather }) => {
+            if (await prepareWeather() && !this.disposed) this.canvas.dataset.weather = "webgpu"
+          }).catch(() => { /* The base sky stays active if the optional chunk is offline. */ })
+        }
+        fitCoachwork([this.playerTruck, ...this.trafficRenderer.sameObjects, ...this.trafficRenderer.oncomingObjects])
         this.cab.updateHands = decorateCab(this.cab.group, this.cab.wheelGroup)
         this.monsoon = installMonsoon(this.roadChunks, this.worldGroup, this.world.road)
       })
@@ -513,6 +540,8 @@ export class TruckEngine {
     this.canvas.removeEventListener("pointerdown", this.onPointerDown)
     window.removeEventListener("pointermove", this.onPointerMove)
     window.removeEventListener("pointerup", this.onPointerUp)
+    for (const pass of this.composer.passes) pass.dispose()
+    this.composer.dispose()
     this.renderer.dispose()
   }
 
@@ -560,6 +589,7 @@ export class TruckEngine {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.target instanceof HTMLInputElement) return
     if (event.repeat && !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyA", "KeyD", "KeyS", "Space", "KeyH"].includes(event.code)) return
     this.inputActivity()
     if (!this.engineRunning || this.trip.arrived) return
@@ -712,7 +742,7 @@ export class TruckEngine {
     if (this.windshieldRain.pass.enabled) names.push("rain")
     if (this.bloomPass.enabled) names.push("bloom")
     if (this.motionBlurPass.enabled) names.push("motionBlur")
-    if (this.bokehPass.enabled) names.push("dof")
+    if (this.bokehPass?.enabled) names.push("dof")
     names.push("output")
     if (this.smaaPass.enabled) names.push("smaa")
     if (this.finishPass.enabled) names.push("finish")
@@ -774,8 +804,8 @@ export class TruckEngine {
     for (const object of [...this.trafficRenderer.group.children]) if (object instanceof THREE.Group) setBlobShadowsEnabled(object, true)
     this.bloomPass.enabled = settings.bloom
     this.gtaoPass.enabled = settings.gtao
-    this.motionBlurPass.enabled = settings.motionBlur
-    this.bokehPass.enabled = settings.dof && this.photoMode
+    this.blurAllowed = settings.motionBlur
+    if (this.bokehPass) this.bokehPass.enabled = settings.dof
     this.smaaPass.enabled = settings.smaa
     this.finishPass.enabled = settings.finish
     this.windshieldRain.pass.enabled = this.quality.tier !== "low" && this.world.rain.activeCount() > 0
@@ -799,8 +829,10 @@ export class TruckEngine {
     const rawDt = (now - this.lastFrameTime) / 1000
     this.lastFrameTime = now
     const dt = step ?? (preset && !this.engineRunning ? 0 : Math.min(0.05, Math.max(0, rawDt)))
-    this.frameTimes.push(rawDt)
-    if (this.frameTimes.length > 1200) this.frameTimes.splice(0, this.frameTimes.length - 1200)
+    if (__H90_E2E__) {
+      this.frameTimes.push(rawDt)
+      if (this.frameTimes.length > 1200) this.frameTimes.shift()
+    }
 
     let stroke = false
     if (!this.paused) {
@@ -836,10 +868,9 @@ export class TruckEngine {
         this.currentPixelRatio = nextRatio
         this.renderer.setPixelRatio(nextRatio)
         this.composer.setPixelRatio(nextRatio)
-        this.composer.setSize(window.innerWidth, window.innerHeight)
       }
     }
-    this.quality.frame(dt, document.hidden, this.paused)
+    this.quality.frame(dt, document.hidden, this.paused, this.adaptiveRatio?.atFloor)
   }
 
   private renderFrame(dt: number, visualS: number, now: number): void {
@@ -859,7 +890,6 @@ export class TruckEngine {
       (dayFog.g * this.dayBlend + goldenFog.g * this.goldenBlend + nightFog.g * this.nightBlend) / fogTotal,
       (dayFog.b * this.dayBlend + goldenFog.b * this.goldenBlend + nightFog.b * this.nightBlend) / fogTotal
     )
-    this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color, this.wetness)
     this.monsoon?.(snapshot, this.wetness, this.dayBlend + .56 * this.goldenBlend, this.cameraController.mode === "chase", this.quality.settings.trafficCount)
     const wetTarget = this.input.rainOn ? 1 : 0
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt / 1.25)
@@ -909,6 +939,7 @@ export class TruckEngine {
     this.lighting.configureHeadlightShadows(this.quality.settings.headlightShadows && this.headlightsOn && darkEnoughForHeadlightShadows)
     this.lighting.update(dt, this.dayBlend, this.goldenBlend, this.nightBlend, this.wetness, snapshot.acceleration, now, snapshot.speed)
     this.lighting.updateSunShadowTarget(this.rig.position)
+    this.sky.update(this.nightBlend, this.goldenBlend, this.dayBlend, fog.color, this.wetness, this.lighting.sunDirection, snapshot.time)
     for (let i = 0; i < 4; i += 1) {
       const source = this.props.lampPositions[i + 4]
       const target = this.pointLightPositions[i]
@@ -944,7 +975,7 @@ export class TruckEngine {
       this.indicatorLampOn ? this.indicator : "off",
       this.input.cruiseTarget * 3.6
     )
-    this.windshieldRain.update(dt, this.world.rain)
+    if (this.cameraController.mode !== "chase") this.windshieldRain.update(dt, this.world.rain)
     if (this.quality.tier === "low") {
       this.windshieldRain.pass.enabled = false
       this.windshieldRain.overlay.visible = this.world.rain.activeCount() > 0
@@ -952,7 +983,7 @@ export class TruckEngine {
       this.windshieldRain.overlay.visible = false
     }
     if (this.cameraController.mode === "chase") this.windshieldRain.pass.enabled = this.windshieldRain.overlay.visible = false
-    this.mirrors.update(now)
+    else this.mirrors.update(now)
     this.updateIndicators(snapshot)
 
     if (this.engineRunning) {
@@ -980,10 +1011,11 @@ export class TruckEngine {
     this.bloomPass.strength = 0.045 * this.dayBlend + (0.14 + this.nightBlend * 0.19) * (this.goldenBlend + this.nightBlend) + this.bloomPulse
     this.bloomPass.threshold = 1.65 - this.nightBlend * 0.45
     const speedT = Math.max(0, Math.min(1, snapshot.speed / 27.8))
-    this.motionBlurPass.uniforms.strength.value = snapshot.speedKmh < 70 ? 0 : Math.min(0.012, ((snapshot.speedKmh - 70) / 40) * 0.012)
+    this.motionBlurPass.enabled = this.blurAllowed && snapshot.speedKmh > 70 && !this.cameraController.reducedMotion
+    this.motionBlurPass.uniforms.strength.value = Math.min(0.006, ((snapshot.speedKmh - 70) / 40) * 0.006)
     this.motionBlurPass.uniforms.cabMask.value = this.cameraController.mode === "driver" ? 1 : 0
-    this.finishPass.uniforms.vignette.value = 0.16 + 0.1 * speedT
-    this.finishPass.uniforms.grain.value = this.cameraController.reducedMotion ? 0.005 : 0.012
+    this.finishPass.uniforms.vignette.value = 0.12 + 0.05 * speedT
+    this.finishPass.uniforms.grain.value = this.cameraController.reducedMotion ? 0 : 0.006
     this.finishPass.uniforms.wet.value = this.wetness
     this.finishPass.uniforms.seed.value = now * 61.7
     this.composer.render()
@@ -1078,7 +1110,7 @@ export class TruckEngine {
 
   private probeSample(includeMirror: boolean): { calls: number; triangles: number } {
     this.renderer.info.reset()
-    if (includeMirror) this.mirrors.renderProbe()
+    if (includeMirror && this.cab.group.visible) this.mirrors.renderProbe()
     this.composer.render()
     return {
       calls: this.renderer.info.render.calls,
@@ -1441,7 +1473,7 @@ export class TruckEngine {
       },
       setDebugFeature(name: "gtao" | "motionBlur" | "shadows" | "particles", enabled: boolean) {
         if (name === "gtao") engine.gtaoPass.enabled = enabled && engine.quality.settings.gtao
-        else if (name === "motionBlur") engine.motionBlurPass.enabled = enabled && engine.quality.settings.motionBlur
+        else if (name === "motionBlur") engine.blurAllowed = enabled && engine.quality.settings.motionBlur
         else if (name === "shadows") {
           engine.lighting.configureSunShadows(enabled ? engine.quality.settings.shadowMap : 0)
           engine.lighting.configureHeadlightShadows(enabled && engine.quality.settings.headlightShadows)

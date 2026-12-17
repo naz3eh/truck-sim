@@ -3,6 +3,7 @@ import { TRACKS } from "./tracks"
 export type RadioStatus = "idle" | "loading" | "playing" | "paused" | "blocked" | "failed"
 
 export interface RadioState {
+  request?: typeof TRACKS[number]
   readonly tracks: typeof TRACKS
   status: RadioStatus
   order: number[]
@@ -30,6 +31,7 @@ export type RadioEffect =
   | { type: "volume"; volume: number }
 
 export type RadioEvent =
+  | { type: "request"; id: string; now: number }
   | { type: "start"; now: number }
   | { type: "ready"; now: number }
   | { type: "playerState"; state: "ended" | "playing" | "paused" | "buffering" | "cued"; now: number }
@@ -83,8 +85,12 @@ export function currentTrackIndex(state: RadioState): number {
   return state.order[state.orderIndex] ?? 0
 }
 
+export function currentTrack(state: RadioState) {
+  return state.request ?? state.tracks[currentTrackIndex(state)]
+}
+
 export function currentVideoId(state: RadioState): string {
-  const track = state.tracks[currentTrackIndex(state)]
+  const track = currentTrack(state)
   return state.usingAlternate ? track.alternateId : track.primaryId
 }
 
@@ -106,6 +112,7 @@ function loadCurrent(state: RadioState, now: number): RadioTransition {
 
 function advance(state: RadioState, direction: 1 | -1, now: number): RadioTransition {
   const next = cloneState(state)
+  next.request = undefined
   next.orderIndex = (next.orderIndex + direction + next.order.length) % next.order.length
   next.usingAlternate = false
   next.songStartedAt = now
@@ -124,6 +131,12 @@ function failUnavailable(state: RadioState): RadioTransition {
 
 function failCurrentTrack(state: RadioState, now: number): RadioTransition {
   const next = cloneState(state)
+  if (state.request) {
+    next.request = undefined
+    next.message = "YouTube could not play that link. Returning to the route mix."
+    next.skippingUntil = now + 5
+    return loadCurrent(next, now)
+  }
   next.consecutiveFailures += 1
   if (next.consecutiveFailures >= next.order.length) return failUnavailable(next)
   next.orderIndex = (next.orderIndex + 1) % next.order.length
@@ -142,6 +155,7 @@ function handleError(state: RadioState, code: number, now: number): RadioTransit
     return { state: next, effects: [] }
   }
   if (![2, 5, 100, 101, 150].includes(code)) return { state, effects: [] }
+  if (state.request) return failCurrentTrack(state, now)
   if (!state.usingAlternate) {
     const next = cloneState(state)
     next.usingAlternate = true
@@ -157,6 +171,10 @@ function handleError(state: RadioState, code: number, now: number): RadioTransit
 
 export function reduceRadio(state: RadioState, event: RadioEvent): RadioTransition {
   switch (event.type) {
+    case "request": {
+      const request = { title: "Your YouTube request", artists: "YouTube", film: "", primaryId: event.id, alternateId: "" }
+      return loadCurrent({ ...state, request, usingAlternate: false, message: "", failedVideoId: "", consecutiveFailures: 0 }, event.now)
+    }
     case "start": {
       if (state.status !== "idle" && state.status !== "failed") return { state, effects: [] }
       const next = cloneState(state)
@@ -272,6 +290,7 @@ export function reduceRadio(state: RadioState, event: RadioEvent): RadioTransiti
 export function radioAnnouncement(state: RadioState): string {
   if (state.status === "failed") return state.message
   if (state.message) return state.message
-  const track = state.tracks[currentTrackIndex(state)]
+  const track = currentTrack(state)
+  if (state.request) return track.title
   return `${track.title}, ${track.artists}, ${track.film}`
 }

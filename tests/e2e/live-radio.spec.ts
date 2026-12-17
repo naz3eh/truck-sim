@@ -16,4 +16,11 @@ test("real YouTube radio reaches playback while offscreen", async ({ page }) => 
   expect(shellBox).not.toBeNull()
   expect((shellBox?.x ?? 0) + (shellBox?.width ?? 0)).toBeLessThan(0)
   await expect(page.getByTestId("music-popup")).toBeVisible()
+
+  const link = page.getByLabel("YouTube link")
+  await link.fill("https://youtu.be/YczkDMTaek4")
+  await link.press("Enter")
+  await expect.poll(status, { timeout: 30000 }).toBe("playing")
+  await expect(page.locator(".music-open-link")).toHaveAttribute("href", "https://www.youtube.com/watch?v=YczkDMTaek4")
+  await expect(page.locator(".music-track-title")).not.toHaveText("Your YouTube request")
 })

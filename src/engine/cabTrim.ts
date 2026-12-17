@@ -54,6 +54,23 @@ export function decorateCab(group: THREE.Group, wheel: THREE.Group) {
     trim.add(new THREE.BoxGeometry(.005,.29,.005).rotateZ(a),steel,-.64,1.91,-.955)
   }
   trim.add(new THREE.SphereGeometry(.034,10,7),gold,-.64,1.91,-.95)
+  // Raised bezels, rolled dash edging and recessed demister vents share the trim draw.
+  for (const x of [.281,.656]) {
+    trim.add(new THREE.TorusGeometry(.166,.009,8,48),0x171815,x,1.66,-.816)
+    trim.add(new THREE.TorusGeometry(.162,.003,6,48),0xb0a589,x,1.66,-.808)
+  }
+  for (const x of [.064,.876]) {
+    trim.box(.027,.36,.15,0x232121,x,1.672,-.90)
+    for (const y of [1.54,1.805]) {
+      trim.add(new THREE.CylinderGeometry(.006,.006,.005,8).rotateX(Math.PI/2),steel,x,y,-.821)
+    }
+  }
+  trim.add(new THREE.CylinderGeometry(.019,.019,.84,12).rotateZ(Math.PI/2),0x262322,.47,1.86,-.798)
+  trim.box(.82,.004,.009,0x977e5e,.47,1.855,-.779)
+  for (const x of [-.13,1.04]) {
+    trim.box(.24,.006,.105,0x141312,x,1.698,-1.065)
+    for (let i=-2;i<=2;i++) trim.box(.232,.008,.007,steel,x,1.704,-1.065+i*.019)
+  }
   group.add(trim.mesh())
   const cover = new PaintedParts()
   for (let i=0;i<64;i++) {

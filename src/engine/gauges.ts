@@ -46,6 +46,7 @@ function angleFor(value: number, max: number): number {
 export class GaugeCluster {
   readonly texture: THREE.CanvasTexture
   private readonly canvas = document.createElement("canvas")
+  private readonly face = document.createElement("canvas")
   private displaySpeed = 0
   private displayRpm = 700
   private speedVelocity = 0
@@ -54,6 +55,18 @@ export class GaugeCluster {
   constructor() {
     this.canvas.width = 512
     this.canvas.height = 256
+    // Bake the tick marks and lettering once. Only the pointers and readouts move.
+    this.face.width = 512
+    this.face.height = 256
+    const face = this.face.getContext("2d")!
+    const shade = face.createLinearGradient(0,0,0,256)
+    shade.addColorStop(0,"#040403")
+    shade.addColorStop(.52,"#242321")
+    shade.addColorStop(1,"#0a0a09")
+    face.fillStyle = shade
+    face.fillRect(0, 0, 512, 256)
+    drawGauge(face, 132, 128, 104, 120, 24, null)
+    drawGauge(face, 378, 128, 104, 3000, 6, 2400)
     this.texture = new THREE.CanvasTexture(this.canvas)
     this.texture.colorSpace = THREE.SRGBColorSpace
     this.draw(0, 700, 0, "A1", false, true, true, true, "off", 0)
@@ -74,11 +87,7 @@ export class GaugeCluster {
   private draw(speed: number, rpm: number, tripKm: number, gear: string, highBeam: boolean, lowBeam: boolean, parking: boolean, air: boolean, indicator: "off" | "left" | "right" | "hazard", cruiseKmh: number): void {
     const ctx = this.canvas.getContext("2d")
     if (!ctx) return
-    ctx.clearRect(0, 0, 512, 256)
-    ctx.fillStyle = "#050806"
-    ctx.fillRect(0, 0, 512, 256)
-    drawGauge(ctx, 132, 128, 104, 120, 24, null)
-    drawGauge(ctx, 378, 128, 104, 3000, 6, 2400)
+    ctx.drawImage(this.face, 0, 0)
     ctx.save()
     ctx.translate(132, 128)
     ctx.rotate(angleFor(speed, 120))

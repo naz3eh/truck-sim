@@ -20,6 +20,7 @@ interface DebugSnapshot {
   cruiseTarget: number
   rainDropCount: number
   wiperAngle: number
+  mirrorFrames: { left: number; right: number }
   radioVideoId: string
   radioState: { status: string }
   hornType: string
@@ -268,7 +269,7 @@ test("direct horns release their scheduled sources and obey master mute", async 
 
 test("post-processing pass sets and pixel ratios match the quality tiers", async ({ page }) => {
   const cases = [
-    { quality: "high", includes: ["gtao", "bloom", "motionBlur", "output", "smaa", "finish"], excludes: ["dof"], min: 1, max: 1.5 },
+    { quality: "high", includes: ["gtao", "bloom", "output", "smaa", "finish"], excludes: ["motionBlur", "dof"], min: 1, max: 1.5 },
     { quality: "medium", includes: ["output", "smaa", "finish"], excludes: ["gtao", "bloom", "motionBlur", "dof"], min: 1, max: 1 },
     { quality: "low", includes: [], excludes: ["gtao", "rain", "bloom", "motionBlur", "dof", "smaa", "finish"], min: 0.75, max: 0.75 },
   ] as const
@@ -376,6 +377,7 @@ test("chase camera fov responds to capture speed", async ({ page }) => {
   expect((await debug(page)).cameraFov).toBeGreaterThan(55.5)
 
   await startWithoutMusic(page, "/?quality=high&capture=1&captureSpeed=27")
+  await expect.poll(async () => (await debug(page)).postPasses).toContain("motionBlur")
   await page.keyboard.press("KeyC")
   await expect.poll(async () => (await debug(page)).cameraFov, { timeout: 10000 }).toBeGreaterThan(62)
   expect((await debug(page)).cameraFov).toBeLessThan(70)
@@ -579,4 +581,67 @@ test("silent start keeps YouTube unloaded", async ({ page }) => {
   await expect(page.locator(".trip-counter")).toBeVisible()
   expect((await debug(page)).radioState.status).toBe("idle")
   expect(requests).toEqual([])
+})
+
+test("YouTube requests isolate typing and recover to the route mix", async ({ page }) => {
+  await stubYouTube(page)
+  await page.goto("/?quality=low")
+  await page.getByRole("button", { name: /start game/i }).click()
+  await expect.poll(async () => (await debug(page)).radioState.status).toBe("playing")
+  const before = await debug(page)
+  const link = page.getByLabel("YouTube link")
+  await link.pressSequentially("njp1")
+  await link.press("Enter")
+  await expect(page.getByRole("alert")).toBeVisible()
+  expect((await debug(page)).timeOfDay).toBe(before.timeOfDay)
+  expect((await debug(page)).hornType).toBe(before.hornType)
+  expect((await debug(page)).radioVideoId).toBe(before.radioVideoId)
+  const id = TRACKS[0].primaryId
+  await link.fill("https://youtu.be/" + id + "?si=abc")
+  await link.press("Enter")
+  await expect(link).not.toBeFocused()
+  await expect.poll(async () => (await debug(page)).radioVideoId).toBe(id)
+  await expect.poll(async () => (await debug(page)).radioState.status).toBe("playing")
+  await expect(page.locator(".music-open-link")).toHaveAttribute("href", "https://www.youtube.com/watch?v=" + id)
+  await page.evaluate(() => (window as unknown as RadioProbe).failUpload())
+  await expect(page.locator(".radio-message")).toContainText("Returning")
+  await expect.poll(async () => (await debug(page)).radioVideoId).toBe(before.radioVideoId)
+})
+
+test("WebGPU weather runs on hardware and the WebGL fallback remains driveable", async ({ page }) => {
+  const { errors } = watchConsole(page)
+  await startWithoutMusic(page, "/?quality=high")
+  const canvas = page.locator("canvas.game-canvas")
+  const hardware = await page.evaluate(async () => {
+    const adapter = await navigator.gpu?.requestAdapter()
+    return !!adapter && !adapter.info?.isFallbackAdapter
+  })
+  await expect(canvas).toHaveAttribute("data-weather", hardware ? "webgpu" : "webgl", { timeout: 15000 })
+  await expect.poll(async () => (await debug(page)).mirrorFrames.left).toBeGreaterThan(0)
+  await page.keyboard.press("KeyC")
+  const mirrors = (await debug(page)).mirrorFrames
+  await page.keyboard.down("ArrowUp")
+  await expect.poll(async () => (await debug(page)).distance).toBeGreaterThan(1)
+  await page.keyboard.up("ArrowUp")
+  expect((await debug(page)).mirrorFrames).toEqual(mirrors)
+  await page.keyboard.press("KeyC")
+  await expect.poll(async () => (await debug(page)).mirrorFrames.left).toBeGreaterThan(mirrors.left)
+  await startWithoutMusic(page, "/?quality=high&webgpu=0")
+  await expect(canvas).toHaveAttribute("data-weather", "webgl")
+  await page.keyboard.down("ArrowUp")
+  await expect.poll(async () => (await debug(page)).distance).toBeGreaterThan(1)
+  await page.keyboard.up("ArrowUp")
+  expect(errors).toEqual([])
+})
+
+test("unavailable WebGPU adapter preserves the route and radio", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => null } })
+  })
+  await stubYouTube(page)
+  await page.goto("/?quality=high&route=delhi-jaipur")
+  await page.getByRole("button", { name: /start game/i }).click()
+  await expect.poll(async () => (await debug(page)).radioState.status).toBe("playing")
+  await expect(page.locator("canvas.game-canvas")).toHaveAttribute("data-weather", "webgl")
+  expect((await debug(page)).routeId).toBe("delhi-jaipur")
 })

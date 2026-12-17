@@ -1,4 +1,5 @@
 import * as THREE from "three"
+import { weatherMap } from "./weatherMap"
 import { hash2, mulberry32 } from "@/sim/random"
 import { PaintedParts } from "./cabTrim"
 import { route, tunnels, lengthMetres } from "./routes"
@@ -80,6 +81,10 @@ export function settlement(index:number, urban:boolean) {
         row.box(.14,door?2.5:1.58,1.64,shade,x+4,door?1.25:y+1.62,at)
         row.box(1.55,1.5,.15,shade,x+side*2.6,y+1.58,z+depth/2)
         row.box(.39,.13,1.94,plaster,x+4.14,y+2.48,at)
+        row.box(1.73,.12,.34,plaster,x+side*2.6,y+2.42,z+depth/2+.08)
+        row.box(.065,1.51,.08,timber,x+side*2.6,y+1.58,z+depth/2+.104)
+        row.box(1.56,.06,.08,timber,x+side*2.6,y+1.86,z+depth/2+.105)
+        if (!door) row.box(.12,.072,1.65,timber,x+4.085,y+1.86,at)
         if(dry) row.box(.58,.18,2,accent,x+4.22,y+.83,at)
         else if(!door) row.box(.16,1.6,.09,plaster,x+4.05,y+1.62,at)
       }
@@ -116,7 +121,7 @@ export function settlement(index:number, urban:boolean) {
   return row.mesh()
 }
 
-export function neighbourhoods() {
+export function neighbourhoods(weather: THREE.Vector4) {
   const end=lengthMetres(route)
   const sites=[route.terrain==="ridge" ? 54 : route.terrain==="fields" ? 69 : 58]
   for(let i=1;i*450<end-350;i++) {
@@ -129,6 +134,26 @@ export function neighbourhoods() {
   }
   sites.push(end-18)
   const houses=settlement(0,true)
+  houses.receiveShadow = true
+  houses.material.onBeforeCompile = shader => {
+    shader.uniforms.weather = {value:weather}
+    shader.uniforms.patina = {value:weatherMap}
+    shader.vertexShader = "varying vec3 facade;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+      #include <begin_vertex>
+      facade = position;`)
+    shader.fragmentShader = "varying vec3 facade; uniform sampler2D patina; uniform vec4 weather;\n" + shader.fragmentShader.replace("#include <opaque_fragment>", `
+      vec2 wall = vec2(facade.x+facade.z,facade.y);
+      vec4 paint = texture2D(patina,wall*vec2(.16,.052));
+      float base = 1.-smoothstep(.1,1.6,wall.y+paint.a*.5);
+      outgoingLight *= (.8+.24*paint.b+.16*paint.a)*(1.-base*.52);
+      // The dark blue window paint doubles as a night emission mask.
+      if (length(vColor.rgb-vec3(.01764,.0331,.0356))<.004 && wall.y>.75) {
+        float room = fract(sin(dot(floor(wall/vec2(3.,3.)),vec2(36.,72.)))*487.);
+        float blind = .78+.19*sin(wall.y*35.);
+        outgoingLight += vec3(.93,.48,.16)*blind*step(.33,room)*pow(1.-weather.y,3.);
+      }
+      #include <opaque_fragment>`)
+  }
   let current=0
   function update(s:number) {
     const next=sites.findIndex(at=>at>s-100)

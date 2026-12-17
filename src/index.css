@@ -956,3 +956,28 @@
 .routes span { font-size: 14px; color: #ffcf79; }
 .routes small { grid-column: 1 / -1; color: #cee0dc; }
 .start-menu textarea { width:100%; padding:12px; color:white; background:#111c; border:1px solid #fff6; border-radius:8px; margin-bottom:12px; }
+
+.song-request {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+  font-size: 0.8rem;
+}
+.song-request input, .song-request button {
+  min-width: 0;
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.6rem;
+}
+.song-request input {
+  background: #0006;
+  border: 1px solid #fff4;
+  color: white;
+}
+.song-request button {
+  background: #ffc56f;
+  color: #241609;
+  font-weight: 650;
+  cursor: pointer;
+}
+.song-request span { grid-column: 1 / -1; color: #ffbf9d; }
