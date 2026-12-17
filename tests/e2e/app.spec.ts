@@ -267,14 +267,14 @@ test("direct horns release their scheduled sources and obey master mute", async 
   await page.keyboard.up("h")
 })
 
-test("post-processing pass sets and pixel ratios match the quality tiers", async ({ page }) => {
+test("WebGL post-processing pass sets and pixel ratios match the quality tiers", async ({ page }) => {
   const cases = [
     { quality: "high", includes: ["gtao", "bloom", "output", "smaa", "finish"], excludes: ["motionBlur", "dof"], min: 1, max: 1.5 },
     { quality: "medium", includes: ["output", "smaa", "finish"], excludes: ["gtao", "bloom", "motionBlur", "dof"], min: 1, max: 1 },
     { quality: "low", includes: [], excludes: ["gtao", "rain", "bloom", "motionBlur", "dof", "smaa", "finish"], min: 0.75, max: 0.75 },
   ] as const
   for (const item of cases) {
-    await startWithoutMusic(page, `/?quality=${item.quality}`)
+    await startWithoutMusic(page, `/?webgpu=0&quality=${item.quality}`)
     await expect.poll(async () => (await debug(page)).postPasses.length, { timeout: 30000 }).toBeGreaterThan(1)
     const snapshot = await debug(page)
     for (const pass of item.includes) expect(snapshot.postPasses).toContain(pass)
@@ -283,7 +283,7 @@ test("post-processing pass sets and pixel ratios match the quality tiers", async
     expect(snapshot.pixelRatio).toBeGreaterThanOrEqual(item.min)
     expect(snapshot.pixelRatio).toBeLessThanOrEqual(item.max)
   }
-  await startWithoutMusic(page, "/?quality=high&photo=1")
+  await startWithoutMusic(page, "/?webgpu=0&quality=high&photo=1")
   await expect.poll(async () => (await debug(page)).postPasses, { timeout: 30000 }).toContain("dof")
   expect((await debug(page)).photoMode).toBe(true)
 })
@@ -616,6 +616,7 @@ test("WebGPU weather runs on hardware and the WebGL fallback remains driveable",
     const adapter = await navigator.gpu?.requestAdapter()
     return !!adapter && !adapter.info?.isFallbackAdapter
   })
+  await expect(canvas).toHaveAttribute("data-renderer", hardware ? "webgpu" : "webgl2")
   await expect(canvas).toHaveAttribute("data-weather", hardware ? "webgpu" : "webgl", { timeout: 15000 })
   await expect.poll(async () => (await debug(page)).mirrorFrames.left).toBeGreaterThan(0)
   await page.keyboard.press("KeyC")
@@ -627,6 +628,7 @@ test("WebGPU weather runs on hardware and the WebGL fallback remains driveable",
   await page.keyboard.press("KeyC")
   await expect.poll(async () => (await debug(page)).mirrorFrames.left).toBeGreaterThan(mirrors.left)
   await startWithoutMusic(page, "/?quality=high&webgpu=0")
+  await expect(canvas).toHaveAttribute("data-renderer", "webgl2")
   await expect(canvas).toHaveAttribute("data-weather", "webgl")
   await page.keyboard.down("ArrowUp")
   await expect.poll(async () => (await debug(page)).distance).toBeGreaterThan(1)

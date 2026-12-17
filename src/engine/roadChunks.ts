@@ -260,7 +260,7 @@ export class RoadChunks {
   private readonly chunks: Array<{ mesh: THREE.Mesh; decal: THREE.Mesh; geometry: THREE.BufferGeometry; start: number }> = []
   private readonly totalLength = CHUNK_COUNT * CHUNK_LENGTH
   private asphaltTextures: TextureSet | null = null
-  private terrainTextures: TerrainTextures | null = null
+  terrainTextures: TerrainTextures | null = null
   private terrainUniforms: Record<string, THREE.IUniform> | null = null
   private normalMapsEnabled = true
 

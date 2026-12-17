@@ -28,6 +28,7 @@ export function loadCanopies(trees: RoadTrees) {
       const material = new THREE.MeshLambertMaterial({
         map, side: THREE.DoubleSide, alphaTest: .32, color: 0xeeffce,
       })
+      material.color.multiplyScalar(2.65)
       const replace = (mesh: THREE.InstancedMesh, size: number, views = 4) => {
         mesh.geometry.dispose()
         mesh.geometry = crown(size, views)
