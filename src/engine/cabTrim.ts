@@ -1,6 +1,7 @@
 import { driverHands } from "./driver"
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js"
 import * as THREE from "three"
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js"
 
 export class PaintedParts {
   private parts: THREE.BufferGeometry[] = []
@@ -71,11 +72,52 @@ export function decorateCab(group: THREE.Group, wheel: THREE.Group) {
     trim.box(.24,.006,.105,0x141312,x,1.698,-1.065)
     for (let i=-2;i<=2;i++) trim.box(.232,.008,.007,steel,x,1.704,-1.065+i*.019)
   }
+  // The glovebox surround, door card and dash controls share the cab trim buffer.
+  const leather = 0x382e27, edge = 0x151516
+  const pad = (w:number,h:number,d:number,tint:number,x:number,y:number,z:number) =>
+    trim.add(mergeVertices(new RoundedBoxGeometry(w,h,d,1,Math.min(.025,d*.45))),tint,x,y,z)
+  pad(.526,.265,.053,edge,-.89,1.315,-.82)
+  pad(.505,.244,.056,leather,-.89,1.315,-.813)
+  pad(.145,.048,.023,edge,-.89,1.39,-.78)
+  trim.box(.116,.012,.018,0x999380,-.89,1.398,-.765)
+  for (const x of [-1.06,-.72]) trim.box(.083,.022,.024,steel,x,1.2,-.78)
+  for (const side of [-1,1]) {
+    const x = side*1.165
+    pad(.052,.44,1.32,leather,x,1.31,-.11)
+    pad(.13,.073,.65,edge,x*.958,1.27,-.21)
+    trim.box(.039,.024,.184,0x998e7d,x*.968,1.45,-.44)
+    for(let j=0;j<5;j++) trim.box(.016,.011,.31,edge,x*.974,1.34+j*.029,-.1)
+  }
+  for (let i=0;i<3;i++) {
+    const x = .762+i*.084
+    trim.add(new THREE.CylinderGeometry(.034,.04,.043,16).rotateX(Math.PI/2),edge,x,1.32,-.82)
+    trim.add(new THREE.CylinderGeometry(.026,.029,.036,16).rotateX(Math.PI/2),steel,x,1.32,-.79)
+    trim.box(.004,.017,.003,cream,x,1.334,-.77)
+  }
+  // Bellows around the shifter narrow toward the shaft.
+  for (let i=0;i<5;i++) {
+    const r = .129-i*.015
+    trim.add(new THREE.CylinderGeometry(r-.023,r,.033,16),edge,-.04,.78+i*.03,-.34)
+  }
+  for (const side of [-1,1]) {
+    trim.add(new THREE.CylinderGeometry(.009,.009,.28,10).rotateZ(Math.PI/2),edge,.38+side*.19,1.555,-.655)
+    trim.add(new THREE.CylinderGeometry(.019,.019,.095,10).rotateZ(Math.PI/2),steel,.38+side*.32,1.555,-.655)
+  }
   group.add(trim.mesh())
   const cover = new PaintedParts()
   for (let i=0;i<64;i++) {
     const a = Math.PI*i/32
     cover.add(new THREE.TorusGeometry(.25,.0205,8,3,.095).rotateZ(a),i%8===0 ? cream : i%4===0 ? gold : 0x702127,0,0,0)
+  }
+  // Horn cap and grip stitches stay in wheel space while steering.
+  cover.add(new THREE.CylinderGeometry(.074,.081,.029,32).rotateX(Math.PI/2),edge,0,0,.025)
+  cover.add(new THREE.TorusGeometry(.069,.003,6,40),0x998e7d,0,0,.04)
+  cover.add(new THREE.CylinderGeometry(.036,.04,.008,24).rotateX(Math.PI/2),0x752225,0,0,.042)
+  for (const y of [-.012,0,.012]) cover.box(.052-1.1*Math.abs(y),.005,.004,gold,0,y,.047)
+  for (let i=0;i<112;i++) {
+    const a = i*Math.PI/56
+    cover.add(new THREE.BoxGeometry(.0025,.009,.003).rotateZ(a+.32),0xd29563,
+      .237*Math.cos(a),.237*Math.sin(a),.0157)
   }
   wheel.add(cover.mesh())
   return driverHands(wheel)

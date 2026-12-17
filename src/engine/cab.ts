@@ -24,6 +24,21 @@ function makeTrimTexture(): THREE.CanvasTexture {
       ctx.closePath()
       ctx.fill()
     }
+    // Bake the warp, weft and stitched piping into the existing trim atlas.
+    for (let y=0;y<64;y+=2) {
+      ctx.fillStyle = y%4 ? "rgba(24,10,4,.19)" : "rgba(255,241,189,.12)"
+      ctx.fillRect(0,y,512,1)
+    }
+    for (let x=0;x<512;x+=3) {
+      ctx.fillStyle = "rgba(25,11,6,.15)"
+      ctx.fillRect(x,0,1,64)
+    }
+    for (const y of [2,59]) {
+      ctx.fillStyle = "#9b6034"
+      ctx.fillRect(0,y,512,3)
+      ctx.fillStyle = "#ecc68d"
+      for (let x=0;x<512;x+=8) ctx.fillRect(x,y,5,1)
+    }
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -232,8 +247,8 @@ export class CabInterior {
     const wheelMaterial = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.68, bumpMap: rubberGrain, bumpScale: 0.018 })
     const wheelParts: THREE.BufferGeometry[] = [new THREE.TorusGeometry(0.25, 0.018, 10, 64)]
     for (const rotation of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
-      const spoke = new THREE.BoxGeometry(0.026, 0.22, 0.025)
-      spoke.translate(0, -0.1, 0)
+      const spoke = new THREE.BoxGeometry(0.036, 0.25, 0.025)
+      spoke.translate(0, -0.121, 0)
       spoke.rotateZ(rotation)
       wheelParts.push(spoke)
     }
