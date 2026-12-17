@@ -1,3 +1,4 @@
+export { loadCanopies } from "./canopies"
 import { shoulderGrass } from "./shoulderGrass"
 import { weatherMap } from "./weatherMap"
 import { route, tunnels } from "./routes"

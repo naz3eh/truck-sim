@@ -406,13 +406,14 @@ export class TruckEngine {
     this.installDebugObject()
     this.scheduleGltfLoading()
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      void import("./monsoon").then(({ installMonsoon, decorateCab, fitCoachwork }) => {
+      void import("./monsoon").then(({ installMonsoon, decorateCab, fitCoachwork, loadCanopies }) => {
         if (this.disposed) return
         if (this.quality.tier !== "low" && navigator.gpu && captureParams.get("webgpu") !== "0") {
           void import("./weatherGpu").then(async ({ prepareWeather }) => {
             if (await prepareWeather() && !this.disposed) this.canvas.dataset.weather = "webgpu"
           }).catch(() => { /* The base sky stays active if the optional chunk is offline. */ })
         }
+        if (this.quality.tier !== "low") loadCanopies(this.props.trees)
         fitCoachwork([this.playerTruck, ...this.trafficRenderer.sameObjects, ...this.trafficRenderer.oncomingObjects])
         this.cab.updateHands = decorateCab(this.cab.group, this.cab.wheelGroup)
         this.monsoon = installMonsoon(this.roadChunks, this.worldGroup, this.world.road)

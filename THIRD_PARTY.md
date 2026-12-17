@@ -40,3 +40,7 @@ Development dependencies include Vite, TypeScript, Vitest, Playwright, and ESLin
 | Barlow Condensed | Jeremy Tribby | https://github.com/jpt/barlow | SIL OFL 1.1 |
 
 The Barlow Condensed license text is distributed as `public/fonts/OFL-barlow-condensed.txt`. Poly Haven assets are public domain CC0 assets. Model source downloads are not committed; the quantized same-origin `.glb` files in `public/models` are built by `scripts/fetch_models.py` and `scripts/build_models.sh`.
+
+### Scanned tree textures
+
+[Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Island Tree 02](https://polyhaven.com/a/island_tree_02) by Rico Cilliers and Rob Tuytel, [CC0](https://polyhaven.com/license). The local WebP atlases are orthographic renders of the prepared models, generated with `node scripts/bake-canopies.mjs` from the source folders under `model-src`.
