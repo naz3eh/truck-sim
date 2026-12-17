@@ -10,9 +10,14 @@ export async function openGPU(canvas: HTMLCanvasElement) {
   if (!adapter || adapter.info?.isFallbackAdapter) return
   const device = await adapter.requestDevice()
   const renderer = new T.WebGPURenderer({ canvas, device, antialias:true, alpha:false })
-  await renderer.init()
-  if (!("isWebGPUBackend" in renderer.backend)) throw new Error("No native WebGPU backend")
-  return new NativeView(renderer)
+  try {
+    await renderer.init()
+    if (!("isWebGPUBackend" in renderer.backend)) throw new Error("No native WebGPU backend")
+    return new NativeView(renderer, device)
+  } catch (error) {
+    device.destroy()
+    throw error
+  }
 }
 
 export class NativeView {
@@ -37,7 +42,11 @@ export class NativeView {
   private readonly updates: Array<() => void> = []
 
   readonly renderer: T.WebGPURenderer
-  constructor(renderer:T.WebGPURenderer) { this.renderer = renderer }
+  private readonly device: GPUDevice
+  constructor(renderer:T.WebGPURenderer, device:GPUDevice) {
+    this.renderer = renderer
+    this.device = device
+  }
 
   setup(scene:T.Scene, camera:T.PerspectiveCamera, road:RoadChunks, rain:WindshieldRain) {
     this.scene = scene
@@ -237,8 +246,11 @@ export class NativeView {
   }
 
   dispose() {
-    this.finish.dispose()
-    this.frame.dispose()
+    // Initialization can be cancelled before setup. Three leaves externally
+    // supplied devices alive, so release ours after renderer teardown.
+    this.finish?.dispose()
+    this.frame?.dispose()
     this.updates.length = 0
+    void Promise.resolve(this.renderer.dispose()).finally(() => this.device.destroy())
   }
 }

@@ -45,10 +45,16 @@ function Session({ onPick }: Picker) {
       const gpu = useGPU ? await import("./engine/native").then(module => module.openGPU(target)) : undefined
       const effects = gpu ? undefined : await import("./engine/glEffects")
       if (cancelled) {
-        gpu?.renderer.dispose()
+        gpu?.dispose()
         return
       }
-      const result = createTruckEngine(target, radio, gpu, effects)
+      let result
+      try {
+        result = createTruckEngine(target, radio, gpu, effects)
+      } catch (error) {
+        gpu?.dispose()
+        throw error
+      }
       running = result.engine
       if (gpu) gpu.renderer.onDeviceLost = () => { if (!cancelled) setFallback(true) }
       if (location.hash === "#drive") {

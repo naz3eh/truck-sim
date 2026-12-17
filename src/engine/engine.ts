@@ -552,9 +552,9 @@ export class TruckEngine {
     window.removeEventListener("pointermove", this.onPointerMove)
     window.removeEventListener("pointerup", this.onPointerUp)
     for (const pass of this.composer?.passes ?? []) pass.dispose()
-    this.native?.dispose()
     this.composer?.dispose()
-    this.renderer.dispose()
+    if (this.native) this.native.dispose()
+    else this.renderer.dispose()
   }
 
   private attachListeners(): void {
