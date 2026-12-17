@@ -97,3 +97,9 @@ Truck-driving and relaxed driving games exist in several forms. Related examples
 ## License
 
 The code is MIT licensed. See [LICENSE](LICENSE). Third-party package and media notes are in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Rendering and performance
+
+On compatible hardware, the game renders the world, vehicles, cab and mirrors with WebGPU. Low quality, unavailable adapters and `?webgpu=0` use WebGL2. If the device is lost the game reopens on WebGL2 and the current drive restarts. Automatic quality adjusts pixel density as frame times change. Forcing high quality disables that adjustment.
+
+Run `npm run build && node scripts/benchmark-drive.mjs` with Playwright Chromium installed. The benchmark samples browser animation frames for ten seconds per view after warm-up. It prints the actual renderer, canvas dimensions, average fps, 95th percentile frame interval and number of intervals above 24 ms. These measure browser frame pacing on the current machine and exclude startup. They do not measure GPU execution time or guarantee 60 fps on other devices.
