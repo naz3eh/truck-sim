@@ -97,16 +97,20 @@ export class MirrorSystem {
       this.lastLeft = now
       this.renderMirror(this.leftCamera, this.leftQuad, this.leftTarget, -1)
       this.leftFrames += 1
-      this.leftQuad.material.map = this.leftTarget.texture
-      this.leftQuad.material.color.set(0xffffff)
-      this.leftQuad.material.needsUpdate = true
+      if (this.leftQuad.material.map !== this.leftTarget.texture) {
+        this.leftQuad.material.map = this.leftTarget.texture
+        this.leftQuad.material.color.set(0xffffff)
+        this.leftQuad.material.needsUpdate = true
+      }
     } else if (now - this.lastRight >= interval) {
       this.lastRight = now
       this.renderMirror(this.rightCamera, this.rightQuad, this.rightTarget, 1)
       this.rightFrames += 1
-      this.rightQuad.material.map = this.rightTarget.texture
-      this.rightQuad.material.color.set(0xffffff)
-      this.rightQuad.material.needsUpdate = true
+      if (this.rightQuad.material.map !== this.rightTarget.texture) {
+        this.rightQuad.material.map = this.rightTarget.texture
+        this.rightQuad.material.color.set(0xffffff)
+        this.rightQuad.material.needsUpdate = true
+      }
     }
   }
 

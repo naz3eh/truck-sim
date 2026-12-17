@@ -993,12 +993,12 @@ export class TruckEngine {
     if (this.cameraController.mode !== "chase") this.windshieldRain.update(dt, this.world.rain)
     if (this.quality.tier === "low" || this.native) {
       this.windshieldRain.pass.enabled = false
-      this.windshieldRain.overlay.visible = this.world.rain.activeCount() > 0
+      this.windshieldRain.overlay.visible = !this.native && this.world.rain.activeCount() > 0
     } else {
       this.windshieldRain.overlay.visible = false
     }
     this.native?.update(this.dayBlend, this.goldenBlend, this.wetness, snapshot.time, this.worldGroup.position,
-      this.blurAllowed && !this.cameraController.reducedMotion ? snapshot.speedKmh : 0, this.cameraController.mode === "driver")
+      this.blurAllowed && !this.cameraController.reducedMotion ? snapshot.speedKmh : 0, this.cameraController.mode === "driver", this.world.rain.activeCount() > 0)
     if (this.cameraController.mode === "chase") this.windshieldRain.pass.enabled = this.windshieldRain.overlay.visible = false
     else this.mirrors.update(now)
     this.updateIndicators(snapshot)

@@ -41,7 +41,7 @@ export class WindshieldRain {
   readonly pass: ShaderPass
   readonly overlay: THREE.Mesh
   private readonly canvas = document.createElement("canvas")
-  private readonly texture: THREE.CanvasTexture
+  readonly texture: THREE.CanvasTexture
   private accumulator = 1
 
   constructor() {

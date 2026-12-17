@@ -619,7 +619,9 @@ test("WebGPU weather runs on hardware and the WebGL fallback remains driveable",
   await expect(canvas).toHaveAttribute("data-renderer", hardware ? "webgpu" : "webgl2")
   await expect(canvas).toHaveAttribute("data-weather", hardware ? "webgpu" : "webgl", { timeout: 15000 })
   await expect.poll(async () => (await debug(page)).mirrorFrames.left).toBeGreaterThan(0)
+  if (hardware) await expect.poll(async () => (await debug(page)).postPasses).toContain("windshield")
   await page.keyboard.press("KeyC")
+  if (hardware) await expect.poll(async () => (await debug(page)).postPasses).not.toContain("windshield")
   const mirrors = (await debug(page)).mirrorFrames
   await page.keyboard.down("ArrowUp")
   await expect.poll(async () => (await debug(page)).distance).toBeGreaterThan(1)

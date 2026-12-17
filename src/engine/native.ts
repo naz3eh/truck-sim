@@ -1,5 +1,5 @@
 import * as T from "three/webgpu"
-import { pass, screenUV, attribute, cameraPosition, color, float, materialColor, mix, normalWorld, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from "three/tsl"
+import { dFdx, dFdy, pass, screenUV, attribute, cameraPosition, color, float, materialColor, mix, normalWorld, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from "three/tsl"
 import type { RoadChunks } from "./roadChunks"
 import type { WindshieldRain } from "./windshield"
 import { route } from "./routes"
@@ -19,9 +19,13 @@ export class NativeView {
   private readonly speed = uniform(0)
   private readonly driver = uniform(0)
   private frame!: ReturnType<typeof pass>
-  private blur!: T.RenderPipeline
+  private finish!: T.RenderPipeline
+  private readonly drops = uniform(0)
   get passes() {
-    return this.speed.value > 0 ? ["render","msaa","motionBlur","output"] : ["render","msaa","output"]
+    const active = ["render","msaa"]
+    if (this.speed.value > 0) active.push("motionBlur")
+    if (this.drops.value) active.push("windshield")
+    return [...active,"output"]
   }
   private scene!: T.Scene
   private camera!: T.PerspectiveCamera
@@ -43,10 +47,16 @@ export class NativeView {
     const radial = screenUV.sub(vec2(.5,.48))
     const mask = smoothstep(.55,.72,screenUV.y).max(smoothstep(.34,.44,radial.x.abs()))
     const offset = radial.mul(this.speed).mul(mask.mul(this.driver).oneMinus())
-    const blurred = source.mul(.4).add(source.sample(screenUV.add(offset)).mul(.3))
-      .add(source.sample(screenUV.sub(offset)).mul(.3))
-    this.blur = new T.RenderPipeline(this.renderer, blurred)
-    rain.overlay.renderOrder = 100
+    // Share the resolved colour buffer between both effects. Screen UVs
+    // run downwards while the wiper simulation paints a flipped canvas.
+    const drop = texture(rain.texture,vec2(screenUV.x,screenUV.y.oneMinus())).b.mul(this.drops)
+    const slope = vec2(dFdx(drop),dFdy(drop))
+    const coord = screenUV.add(slope.mul(.084))
+    const blurred = source.sample(coord).rgb.mul(.4).add(source.sample(coord.add(offset)).rgb.mul(.3))
+      .add(source.sample(coord.sub(offset)).rgb.mul(.3))
+    const rim = slope.length().mul(5).min(1)
+    const glint = vec3(.72,.84,1).mul(slope.y.negate().max(0).mul(2.3).add(drop.mul(.09)))
+    this.finish = new T.RenderPipeline(this.renderer, blurred.mul(rim.mul(.54).oneMinus()).add(glint))
     const adapt = (object:T.Object3D) => {
       if (object instanceof T.Mesh && object.userData.facades) {
         const finish = new T.MeshStandardNodeMaterial({vertexColors:true,roughness:.86})
@@ -209,7 +219,8 @@ export class NativeView {
     })
   }
 
-  update(day:number,golden:number,wet:number,seconds:number,origin:T.Vector3,kmh:number,driver:boolean) {
+  update(day:number,golden:number,wet:number,seconds:number,origin:T.Vector3,kmh:number,driver:boolean,raining:boolean) {
+    this.drops.value = Number(driver && raining)
     this.speed.value = Math.max(0,Math.min(.006,(kmh-70)*.00015))
     this.driver.value = Number(driver)
     this.origin.value.copy(origin)
@@ -221,12 +232,12 @@ export class NativeView {
   }
 
   render() {
-    if (this.speed.value > 0) this.blur.render()
+    if (this.speed.value > 0 || this.drops.value) this.finish.render()
     else this.renderer.render(this.scene,this.camera)
   }
 
   dispose() {
-    this.blur.dispose()
+    this.finish.dispose()
     this.frame.dispose()
     this.updates.length = 0
   }
