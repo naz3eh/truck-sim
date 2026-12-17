@@ -424,7 +424,7 @@ export class TruckEngine {
           }).catch(() => { /* The base sky stays active if the optional chunk is offline. */ })
         }
         if (this.quality.tier !== "low") loadCanopies(this.props.trees)
-        fitCoachwork([this.playerTruck, ...this.trafficRenderer.sameObjects, ...this.trafficRenderer.oncomingObjects])
+        fitCoachwork([this.playerTruck, ...this.trafficRenderer.sameObjects, ...this.trafficRenderer.oncomingObjects], this.quality.tier !== "low")
         this.cab.updateHands = decorateCab(this.cab.group, this.cab.wheelGroup)
         this.monsoon = installMonsoon(this.roadChunks, this.worldGroup, this.world.road)
       })

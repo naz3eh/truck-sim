@@ -36,6 +36,12 @@ function freight(parts: PaintedParts) {
       parts.box(.066,2.64,.075,0x6c422a,side*1.416,2.18,z)
       parts.box(.026,.36,.055,0x34291e,side*1.448,3.61,z)
     }
+    if (side===1) for (let i=0;i<9;i++) {
+      for (const half of [-1,1]) {
+        parts.add(new THREE.BoxGeometry(1.53,.028,.038).rotateZ(-half*.126),
+          0x382c21,half*.74,3.85,-2.79+i*.86)
+      }
+    }
     for (const y of [1,2.64,3.46]) parts.box(.075,.076,7.15,steel,side*1.419,y,.65)
     for (let i=0;i<4;i++) {
       const strap = new THREE.BoxGeometry(.031,.89,.033)
@@ -99,31 +105,42 @@ function trim(role: string) {
   return mesh
 }
 
-const foldCanvas: THREE.Material["onBeforeCompile"] = shader => {
-  shader.uniforms.patina = { value: weatherMap }
-  shader.vertexShader = "varying vec3 cloth;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
-    #include <begin_vertex>
-    cloth = position;
-    transformed.y += (.10 - .052*position.x*position.x) * smoothstep(-.14,.13,position.y);
-  `)
-  shader.fragmentShader = "varying vec3 cloth; uniform sampler2D patina;\n" + shader.fragmentShader
-    .replace("#include <color_fragment>", `
-      #include <color_fragment>
-      vec2 panel = vec2(cloth.x+cloth.y,cloth.z+cloth.y*.42);
-      vec4 grain = texture2D(patina,panel*.55);
-      float crease = abs(fract((cloth.z+3.45)/.86+.5)-.5);
-      float folds = sin(panel.x*23.+grain.a*4.+panel.y)*sin(panel.x*14.+panel.y*5.);
-      float binding = 1.-smoothstep(.017,.033,crease);
-      diffuseColor.rgb *= (.77 + .22*folds + .29*(grain.b-.5)) * (1.-binding*.78);
-    `)
-    .replace("#include <normal_fragment_maps>", `
-      #include <normal_fragment_maps>
-      normal = normalize(normal + mat3(viewMatrix)*vec3(folds*.22,0.,sin(panel.y*7.)*.085));
-    `)
+// One shared tensioned cover. Outer rows turn down over the load, and
+// every fourth longitudinal row sits under a lashing on the side rails.
+function cargoCover() {
+  const cloth = new THREE.PlaneGeometry(1,1,18,36)
+  const { position, uv } = cloth.attributes
+  const colors = []
+  for (let i=0; i<position.count; i++) {
+    const col = Math.abs(i%19-9)
+    const row = Math.floor(i/19)-18
+    const x = Math.sign(i%19-9)*Math.min(1.47,col*.181)
+    const z = Math.sign(row)*Math.min(3.64,Math.abs(row)*.215)
+    const hem = col===9 || Math.abs(row)===18
+    const tension = Math.sin(row*Math.PI/4)**2
+    const pleat = Math.sin(17*x+3*z)*Math.cos(9*z-x)
+    const y = hem ? -.19+.037*pleat : .12+.18*(1-(x/1.46)**2)+tension*(.058+.027*pleat)
+    position.setXYZ(i,x,y,z)
+    uv.setXY(i,(i%19)/6,-row/6)
+    const shade = hem ? .51 : .76+.22*tension+.06*pleat
+    colors.push(shade,shade,shade)
+  }
+  cloth.setAttribute("color",new THREE.Float32BufferAttribute(colors,3))
+  cloth.computeVertexNormals()
+  return cloth
 }
 
 // Shared geometry and material, only drawn with the existing close vehicle LOD.
-export function fitCoachwork(vehicles: THREE.Group[]) {
+export function fitCoachwork(vehicles: THREE.Group[], detailed=true) {
+  const cover = cargoCover()
+  const fabric = new THREE.MeshStandardMaterial({color:0x736942, vertexColors:true, roughness:.89})
+  if (detailed) new THREE.TextureLoader().load("/textures/weave.webp", map=>{
+    map.wrapS = map.wrapT = THREE.RepeatWrapping
+    map.anisotropy = 4
+    fabric.normalScale.setScalar(.48)
+    fabric.normalMap = map
+    fabric.needsUpdate = true
+  })
   const models = new Map<string, THREE.Mesh>()
   for (const vehicle of vehicles) {
     const role = vehicle.userData.role
@@ -133,9 +150,8 @@ export function fitCoachwork(vehicles: THREE.Group[]) {
     if (type !== "freight") continue
     const tarp = vehicle.getObjectByName("tarpaulin")
     if (tarp instanceof THREE.Mesh) {
-      // Corrugate the fabric at rope intervals and let the crown sag between ties.
-      tarp.material.onBeforeCompile = foldCanvas
-      tarp.material.needsUpdate = true
+      tarp.geometry = cover
+      tarp.material = fabric
     }
     for (const part of vehicle.children) {
       if (!(part instanceof THREE.Mesh) || !part.material.map || part.material.transparent) continue
