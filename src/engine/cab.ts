@@ -180,7 +180,7 @@ export class CabInterior {
 
     const dash = box(2.45, 0.46, 0.38, dashMaterial, 0, 1.36, -1.02)
     const trim = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 0.12), new THREE.MeshStandardMaterial({ map: makeTrimTexture(), roughness: 0.8 }))
-    trim.position.set(0, 1.58, -0.815)
+    trim.position.set(0, 1.58, -0.829)
     const padParts = [
       boxPart(2.35, .48, .32, 0, .9, -.96),
       boxPart(2.5, 0.09, 0.32, 0, 1.65, -1.05),
