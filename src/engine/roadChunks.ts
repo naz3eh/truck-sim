@@ -1,4 +1,5 @@
 import { route } from "./routes"
+import { mulberry32 } from "@/sim/random"
 import { sceneryRandom } from "./preset"
 import * as THREE from "three"
 import type { RoadPath } from "@/sim/road"
@@ -66,6 +67,9 @@ function makeTerrainFallbackTexture(): THREE.CanvasTexture {
 }
 
 function makePaintTexture(): THREE.CanvasTexture {
+  // Allocate the atlas to the paved strip, leaving the terrain UVs unchanged.
+  const paintU = (x:number) => (x + 8) / 28
+  const random = mulberry32(9071)
   const canvas = document.createElement("canvas")
   canvas.width = 1024
   canvas.height = 1024
@@ -74,28 +78,43 @@ function makePaintTexture(): THREE.CanvasTexture {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     for (const lane of [-3.5, 0, 3.5, 10, 13.5, 17]) {
       for (const side of [-1, 1]) {
-        const x = roadXToU(lane + side * 0.94) * canvas.width
-        const track = ctx.createLinearGradient(x - 7, 0, x + 7, 0)
+        const x = paintU(lane + side * 0.94) * canvas.width
+        const track = ctx.createLinearGradient(x - 14, 0, x + 14, 0)
         track.addColorStop(0, "transparent")
         track.addColorStop(0.5, "rgba(21,18,15,0.38)")
         track.addColorStop(1, "transparent")
         ctx.fillStyle = track
-        ctx.fillRect(x - 7, 0, 14, canvas.height)
+        ctx.fillRect(x - 14, 0, 28, canvas.height)
       }
       for (let i = 0; i < 9; i++) {
-        const x = roadXToU(lane) * canvas.width + sceneryRandom() * 26 - 13
+        const x = paintU(lane) * canvas.width + sceneryRandom() * 26 - 13
         const y = i === 0 && lane === -3.5 ? 458 : sceneryRandom() * 990
-        ctx.fillStyle = "rgba(23,20,17,0.42)"
-        ctx.fillRect(x - 9, y, 14 + sceneryRandom() * 12, 6 + sceneryRandom() * 14)
+        // Broken sealant and irregular asphalt patches, baked once at startup.
+        const w = 7 + random()*27, h = 2 + random()*7
         ctx.beginPath()
-        ctx.moveTo(x, y)
-        for (let j = 1; j < 15; j++) ctx.lineTo(x + j * 1.8, y + sceneryRandom() * 2 - j * 0.35)
-        ctx.strokeStyle = "rgba(18,15,12,0.55)"
+        for (let j=0;j<24;j++) {
+          const theta = j*Math.PI/12
+          ctx.lineTo(x+Math.cos(theta)*w*(.81+random()*.3),y+Math.sin(theta)*h*(.8+random()*.3))
+        }
+        ctx.closePath()
+        ctx.fillStyle = "rgba(38,34,31,.29)"
+        ctx.fill()
+        ctx.strokeStyle = "rgba(18,15,12,.52)"
+        ctx.lineWidth = .7
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(x,y)
+        let cx=x, cy=y
+        for (let j=0;j<18;j++) {
+          cx += random()*5-1
+          cy += random()*2-.8
+          ctx.lineTo(cx,cy)
+        }
         ctx.stroke()
       }
     }
     for (const edge of [-5.5, 5.4, 8.1, 19]) {
-      const x = roadXToU(edge) * canvas.width
+      const x = paintU(edge) * canvas.width
       const shade = ctx.createLinearGradient(x - 9, 0, x + 9, 0)
       shade.addColorStop(0, "transparent")
       shade.addColorStop(0.5, "rgba(42,29,15,0.62)")
@@ -105,30 +124,36 @@ function makePaintTexture(): THREE.CanvasTexture {
     }
     // Transverse repair at metre 64 of each 192 m cycle.
     ctx.fillStyle = "rgba(15,13,12,0.55)"
-    ctx.fillRect(roadXToU(-5.25) * 1024, 170, 149, 3)
+    ctx.fillRect(paintU(-5.25) * 1024, 170, 384, 2)
     const paint = (x: number, color: string, width: number, dashed: boolean) => {
-      const px = roadXToU(x) * canvas.width
-      ctx.fillStyle = color
-      if (!dashed) {
-        ctx.fillRect(px - width / 2, 0, width, canvas.height)
-      } else {
-        for (let y = 24; y < canvas.height; y += 128) ctx.fillRect(px - width / 2, y, width, 58)
+      const px = paintU(x) * canvas.width
+      const pixels = width*canvas.width/28
+      for (let y=0;y<canvas.height;y++) {
+        if (dashed && (y%64 < 16 || y%64 >= 38)) continue
+        const left = px-pixels/2+random()*.54-.27
+        ctx.fillStyle = color
+        ctx.globalAlpha = .81+.19*random()
+        ctx.fillRect(left,y,pixels+random()*.5,1)
+        if (random()<.32) ctx.clearRect(left+random()*pixels,y,.4+random(),1)
       }
+      ctx.globalAlpha = 1
     }
-    paint(-5.25, "rgba(225,225,214,0.72)", 3, false)
-    paint(5.25, "rgba(224,194,65,0.72)", 3, false)
-    paint(8.25, "rgba(224,194,65,0.72)", 3, false)
-    paint(18.75, "rgba(225,225,214,0.82)", 5, false)
-    paint(-1.75, "rgba(225,225,214,0.69)", 3, true)
-    paint(1.75, "rgba(225,225,214,0.69)", 3, true)
-    paint(11.5, "rgba(220,220,212,0.72)", 4, true)
-    paint(15.1, "rgba(220,220,212,0.72)", 4, true)
+    paint(-5.25, "rgba(225,225,214,0.72)", .16, false)
+    paint(5.25, "rgba(224,194,65,0.72)", .16, false)
+    paint(8.25, "rgba(224,194,65,0.72)", .16, false)
+    paint(18.75, "rgba(225,225,214,0.82)", .16, false)
+    paint(-1.75, "rgba(225,225,214,0.69)", .16, true)
+    paint(1.75, "rgba(225,225,214,0.69)", .16, true)
+    paint(11.75, "rgba(220,220,212,0.72)", .16, true)
+    paint(15.25, "rgba(220,220,212,0.72)", .16, true)
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.wrapS = THREE.ClampToEdgeWrapping
   texture.wrapT = THREE.ClampToEdgeWrapping
   texture.anisotropy = 4
+  texture.repeat.x = 72/28
+  texture.offset.x = -1
   return texture
 }
 
@@ -420,7 +445,7 @@ export class RoadChunks {
       ])
       return { grass, soil, mud, dry, normal, rough }
     }
-    void loadSet("asphalt", 24, 16).then((textures) => {
+    void loadSet("asphalt", 24, 64).then((textures) => {
       this.asphaltTextures = textures
       this.asphaltMaterial.map = textures.diff
       this.asphaltMaterial.roughnessMap = textures.rough

@@ -190,7 +190,8 @@ export class NativeView {
     const water = smoothstep(.32,.76,wear.a.add(gravel.b.sub(.5).mul(.24))).mul(this.wet)
     const facing = cameraPosition.sub(positionWorld).normalize().dot(normalWorld).abs()
     pavement.colorNode = materialColor.rgb.mul(illumination).mul(float(1).sub(rut.mul(.19))).mul(wear.b.mul(.36).add(.82))
-    pavement.roughnessNode = float(.84).sub(this.wet.mul(.41)).sub(water.mul(.34)).add(rut.mul(.08)).clamp(.08,1)
+    const surfaceRoughness = float(.84).sub(this.wet.mul(.41)).sub(water.mul(.34)).add(rut.mul(.08)).clamp(.08,1)
+    pavement.roughnessNode = surfaceRoughness
     this.sheen = vec3(.065,.09,.125).mul(this.wet).mul(facing.oneMinus().pow(4)).mul(this.day.add(.04)).mul(water.add(.32))
     pavement.emissiveNode = this.sheen
     const grass = color(route.terrain==="ridge" ? 0x998050 : route.rain ? 0x496331 : 0x859344)
@@ -220,6 +221,10 @@ export class NativeView {
       const base = road.asphaltMaterial
       pavement.color.copy(base.color)
       if (pavement.map !== base.map || pavement.normalMap !== base.normalMap) {
+        if (base.roughnessMap) {
+          const pores = texture(base.roughnessMap).g.sub(.5)
+          pavement.roughnessNode = surfaceRoughness.add(pores.mul(.18)).clamp(.08,1)
+        }
         pavement.map = base.map
         pavement.normalMap = base.normalMap
         pavement.normalScale.set(.48,.48)
